@@ -1,4 +1,4 @@
-# Historias de usuario — v1.2
+# Historias de usuario — v1.3
 
 32 historias. Prioridad alta/media; estimaciones, sprint y responsables pendientes. Los criterios se verifican manualmente y se aplica la Definition of Done de CONTRIBUTING.md.
 
@@ -10,7 +10,7 @@
 
 ### Criterios de aceptación
 
-- [ ] Nombre, correo y contraseña obligatorios
+- [ ] Nombres, apellidos, teléfono, correo y contraseña obligatorios
 - [ ] correo único
 - [ ] mínimo ocho caracteres
 - [ ] hash BCrypt
@@ -78,13 +78,13 @@
 
 **Historia:** Como ADMIN, quiero gestionar categorías, para organizar catálogo.
 
-**RF:** 009 | **RN:** 008,014,016 | **Prioridad:** Alta | **Dependencias HU:** 003.
+**RF:** 009 | **RN:** 008,014,016,092 | **Prioridad:** Alta | **Dependencias HU:** 003.
 
 ### Criterios de aceptación
 
-- [ ] Crear, consultar, actualizar, activar y desactivar
-- [ ] nombre obligatorio
-- [ ] categorías inactivas impiden nuevas compras
+- [ ] Crear, consultar, actualizar y eliminar categorías sin productos asociados
+- [ ] nombre obligatorio y único
+- [ ] rechazar eliminación si existen productos asociados, incluso inactivos
 - [ ] preservar productos e historial.
 
 ## HU-007 — Gestionar productos
@@ -111,7 +111,7 @@
 
 - [ ] Asociar producto existente
 - [ ] tamaño y sabor libres
-- [ ] precio positivo
+- [ ] precio positivo en COP con hasta dos decimales
 - [ ] combinación única
 - [ ] consultar, editar, activar y desactivar
 - [ ] sin receta válida no comercializable.
@@ -127,7 +127,7 @@
 - [ ] Acceso público
 - [ ] mostrar activos con imagen y precio de referencia
 - [ ] filtrar categoría y buscar nombre
-- [ ] excluir inactivos de oferta
+- [ ] excluir productos y variantes inactivos de oferta; categorías sin estado active
 - [ ] mensaje sin resultados.
 
 ## HU-010 — Consultar detalles y disponibilidad
@@ -170,7 +170,7 @@
 
 - [ ] Seleccionar variante
 - [ ] agregar ingredientes existentes
-- [ ] cantidades positivas y unidad correspondiente
+- [ ] cantidades finitas y positivas, admitiendo fracciones, en unidad correspondiente
 - [ ] no repetir ingrediente
 - [ ] modificar/retirar
 - [ ] receta válida contiene al menos uno y ninguno inactivo.
@@ -197,7 +197,7 @@
 
 - [ ] Seleccionar ingrediente
 - [ ] entrada o salida
-- [ ] cantidad positiva
+- [ ] cantidad finita y positiva, admitiendo fracciones
 - [ ] motivo obligatorio
 - [ ] salida no supera stock
 - [ ] actualizar existencias y registrar fecha, tipo, cantidad, motivo
