@@ -6,7 +6,7 @@ Estado: aprobada. Referencias: requisitos v1.4, modelo de dominio v1.1 y diseño
 
 BlueCake adopta una arquitectura monolítica por capas y comunicación cliente-servidor mediante API REST (HTTP/JSON). Un backend Spring Boot centraliza los nueve módulos funcionales y accede a una única base MySQL. El frontend HTML, CSS y JavaScript nativo se aloja en backend/src/main/resources/static/ y es servido por el mismo Tomcat integrado que atiende la API REST. La separación es lógica, no de despliegue; consume la API mediante fetch del mismo origen. No accede directamente a MySQL.
 
-Tecnologías: Java, Maven, Spring Web, Spring Data JPA/Hibernate, MySQL Driver, Spring Security/JWT, BCrypt, CORS, DTO con mapeo manual, OpenAPI/Swagger y Apache Tomcat. Spring Validation se contempla según el temario. No se incorporan microservicios, arquitectura hexagonal, frameworks frontend, Docker, migraciones, Lombok ni infraestructura distribuida.
+Tecnologías: Java 21, Maven, Spring Web, Spring Data JPA/Hibernate, MySQL Driver, Spring Security/JWT, BCrypt, CORS, DTO con mapeo manual, OpenAPI/Swagger y Apache Tomcat. Spring Validation se contempla según el temario. No se incorporan microservicios, arquitectura hexagonal, frameworks frontend, Docker, migraciones, Lombok ni infraestructura distribuida.
 
 ## 2. Diagrama
 
@@ -66,7 +66,7 @@ Monorepo: backend/ (pom.xml, src/main/java/com/bluecake/{config,controller,dto,e
 
 ## 8. Despliegue
 
-Desarrollo local desde IntelliJ IDEA: ejecutar la clase principal de Spring Boot cuando exista; Tomcat integrado (habitualmente 8080) sirve frontend y /api. MySQL independiente (habitualmente 3306). Sin Live Server, Node.js ni puerto frontend separado. Puertos ilustrativos. Cada integrante utiliza el esquema común y datos iniciales cuando estén preparados. Despliegue en un único artefacto Spring Boot con Tomcat integrado según clase; si el profesor exige Tomcat externo, revisar empaquetado WAR y context path. Versiones de Java, Spring Boot, Hibernate, MySQL, Tomcat y dependencias por acordar. No desplegar endpoints administrativos desprotegidos.
+Desarrollo local desde IntelliJ IDEA: ejecutar la clase principal de Spring Boot cuando exista; Tomcat integrado (habitualmente 8080) sirve frontend y /api. MySQL independiente (habitualmente 3306). Sin Live Server, Node.js ni puerto frontend separado. Puertos ilustrativos. Cada integrante utiliza el esquema común y datos iniciales cuando estén preparados. Despliegue en un único artefacto Spring Boot con Tomcat integrado según clase; si el profesor exige Tomcat externo, revisar empaquetado WAR y context path. Java 21 aprobado; versiones de Spring Boot, Hibernate, MySQL, Tomcat y dependencias por acordar. No desplegar endpoints administrativos desprotegidos.
 
 ## 9. Calidad
 
@@ -91,4 +91,4 @@ Mantenibilidad: separación por capas y convenciones comunes. Seguridad: JWT, BC
 
 - DA-015 Frontend estático en src/main/resources/static/; un proyecto Maven, ejecución desde IntelliJ IDEA, sin servidor frontend adicional.
 
-Contratos aprobados: [11-api-contracts.md](11-api-contracts.md). Frontend aprobado: [12-frontend-design.md](12-frontend-design.md). Pendientes: versiones, duración/biblioteca JWT, concurrencia, detalles de despliegue y planificación de sprints. No implementar código Java aún.
+Contratos aprobados: [11-api-contracts.md](11-api-contracts.md). Frontend aprobado: [12-frontend-design.md](12-frontend-design.md). Pendientes: versiones, duración/biblioteca JWT, concurrencia, detalles de despliegue ; [planificación aprobada](13-sprint-planning.md). No implementar código Java aún.

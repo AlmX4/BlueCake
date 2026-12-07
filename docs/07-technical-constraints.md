@@ -1,6 +1,6 @@
 # Restricciones técnicas — v1.4
 
-- RT-001: Backend Java y Spring Boot.
+- RT-001: Backend Java 21 y Spring Boot.
 - RT-002: Maven para dependencias.
 - RT-003: Spring Beans e inyección de dependencias.
 - RT-004: Spring Data JPA e Hibernate.
@@ -18,7 +18,7 @@
 - RT-016: No introducir tecnologías fuera del temario autorizado.
 
 ## Arquitectura
-Monolito por capas: controller, service, repository, entity, dto, security, exception, config, enums. DTO manuales; BigDecimal para dinero (DECIMAL(12,2)), Double para ingredientes (DOUBLE), Integer para unidades de postres (INT). Normalización y validación de cantidades según modelo de dominio. Frontend y backend separados lógicamente, integrados en un único artefacto; rutas fetch del mismo origen. Versiones exactas y empaquetado Tomcat según clase.
+Monolito por capas: controller, service, repository, entity, dto, security, exception, config, enums. DTO manuales; BigDecimal para dinero (DECIMAL(12,2)), Double para ingredientes (DOUBLE), Integer para unidades de postres (INT). Normalización y validación de cantidades según modelo de dominio. Frontend y backend separados lógicamente, integrados en un único artefacto; rutas fetch del mismo origen. Java 21 aprobado; demás versiones exactas y empaquetado Tomcat según clase.
 
 ## Exclusiones
 Docker, Kubernetes, Flyway, Liquibase, MapStruct, microservicios, arquitectura hexagonal, React/Angular/Vue, Redis, RabbitMQ/Kafka, pagos reales y mensajería externa. JUnit/Mockito no obligatorios mientras no se estudien. No publicar endpoints administrativos sin seguridad.

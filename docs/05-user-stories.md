@@ -1,6 +1,6 @@
 # Historias de usuario — v1.3
 
-32 historias. Prioridad alta/media; estimaciones, sprint y responsables pendientes. Los criterios se verifican manualmente y se aplica la Definition of Done de CONTRIBUTING.md.
+32 historias. Prioridad alta/media; estimaciones, sprint y responsables en [planificación aprobada](13-sprint-planning.md). Los criterios se verifican manualmente y se aplica la Definition of Done de CONTRIBUTING.md.
 
 ## HU-001 — Registrar cuenta de cliente
 
