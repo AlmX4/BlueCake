@@ -1,4 +1,4 @@
-# Requisitos no funcionales — v1.2
+# Requisitos no funcionales — v1.3
 
 ## Seguridad
 
@@ -52,3 +52,6 @@
 - RNF-030: Impedir stock negativo o descuentos duplicados ante confirmaciones simultáneas.
 
 Los tiempos son objetivos preliminares; volumen y entorno de prueba pendientes. Consistencia concurrente se resolverá con mecanismos JPA autorizados por el profesor.
+
+## Precisión numérica
+RNF-015 y RNF-016 se aplican también a cantidades Double: normalización consistente, rechazo de valores no finitos y control de redondeo según el modelo de dominio. Importes monetarios se calculan con BigDecimal y unidades de postres con Integer.
