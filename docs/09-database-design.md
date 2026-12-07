@@ -4,10 +4,12 @@ Aprobado: dominio v1.1, requisitos v1.3. 14 tablas, 90 columnas, 15 FK, 8 restri
 
 ## Entregables
 - [Esquema SQL](../database/schema.sql)
-- [UML editable](diagrams/class-diagram.drawio)
-- [UML visual](diagrams/class-diagram.svg)
+- [UML visual PNG](diagrams/class-diagram.png)
+- [MER PNG](diagrams/database-diagram.png)
 
-![Diagrama de clases](diagrams/class-diagram.svg)
+![Diagrama de clases](diagrams/class-diagram.png)
+
+![Modelo entidad-relación](diagrams/database-diagram.png)
 
 ## Convenciones
 PK = clave primaria; AI = autoincremental; FK = clave foránea; NN = NOT NULL; UQ = UNIQUE. Importes BigDecimal/DECIMAL(12,2), ingredientes Double/DOUBLE, postres Integer/INT; fechas DATETIME en America/Bogota; enums como VARCHAR. Validar cantidades finitas y normalizar a tres decimales en Java. La ciudad se fija en backend. Los valores iniciales no definidos como DEFAULT se asignan en el servicio.
@@ -257,7 +259,7 @@ Todas las FK usan ON DELETE RESTRICT y ON UPDATE RESTRICT; solo ingredient_movem
 - Las fechas, combinaciones de movimientos, propiedad y roles, estados/transiciones, cantidad de detalles y equivalencia entre pago y total se validan en Service. Los CHECK del script son una segunda barrera. Para UNIT se recomienda cantidad entera.
 
 ## Generación del MER
-Abrir MySQL Workbench, importar el archivo schema.sql con File > Import > Reverse Engineer MySQL Create Script, o ejecutarlo en una instancia nueva y usar Database > Reverse Engineer. Seleccionar bluecake, ordenar el EER, guardar database-model.mwb y exportar database-model.png. No se ha generado ni validado un .mwb aquí. El script no incluye DROP ni seed; no ejecutarlo sobre tablas existentes como migración. Versiones JPA/Hibernate y estrategia de generación física pendientes de acuerdo con la asignatura.
+Abrir MySQL Workbench, importar el archivo schema.sql con File > Import > Reverse Engineer MySQL Create Script, o ejecutarlo en una instancia nueva y usar Database > Reverse Engineer. Seleccionar bluecake, ordenar el EER, guardar database-model.mwb y exportar database-model.png. El equipo exportó el MER a PNG y lo incorporó como diagrams/database-diagram.png; no se ha validado un .mwb aquí. El script no incluye DROP ni seed; no ejecutarlo sobre tablas existentes como migración. Versiones JPA/Hibernate y estrategia de generación física pendientes de acuerdo con la asignatura.
 
 ## Decisiones
 DD-016 nombre bluecake; DD-017 InnoDB/utf8mb4; DD-018 DECIMAL(12,2); DD-019 DOUBLE normalizado; DD-020 RESTRICT; DD-021 CHECK; DD-022 descartada (sin índices explícitos); DD-023 tarifa desde servicio y copia histórica; DD-024 datos iniciales comunes pendientes (admin, clientes, catálogo, recetas y entradas coherentes; sin credenciales reales). No se implementa código Java.

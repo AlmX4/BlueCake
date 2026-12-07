@@ -1,16 +1,19 @@
-# Arquitectura de software — v1.0
+# Arquitectura de software — v1.1
 
-Estado: aprobada. Referencias: requisitos v1.3, modelo de dominio v1.1 y diseño de base de datos v1.0. Sprint 0.
+Estado: aprobada. Referencias: requisitos v1.4, modelo de dominio v1.1 y diseño de base de datos v1.0. Sprint 0.
 
 ## 1. Estilo y alcance
 
-BlueCake adopta una arquitectura monolítica por capas y comunicación cliente-servidor mediante API REST (HTTP/JSON). Un backend Spring Boot centraliza los nueve módulos funcionales y accede a una única base MySQL. El frontend HTML, CSS y JavaScript nativo es independiente del backend y consume la API mediante fetch. No accede directamente a MySQL.
+BlueCake adopta una arquitectura monolítica por capas y comunicación cliente-servidor mediante API REST (HTTP/JSON). Un backend Spring Boot centraliza los nueve módulos funcionales y accede a una única base MySQL. El frontend HTML, CSS y JavaScript nativo se aloja en backend/src/main/resources/static/ y es servido por el mismo Tomcat integrado que atiende la API REST. La separación es lógica, no de despliegue; consume la API mediante fetch del mismo origen. No accede directamente a MySQL.
 
 Tecnologías: Java, Maven, Spring Web, Spring Data JPA/Hibernate, MySQL Driver, Spring Security/JWT, BCrypt, CORS, DTO con mapeo manual, OpenAPI/Swagger y Apache Tomcat. Spring Validation se contempla según el temario. No se incorporan microservicios, arquitectura hexagonal, frameworks frontend, Docker, migraciones, Lombok ni infraestructura distribuida.
 
 ## 2. Diagrama
 
-Formato aprobado: exclusivamente PNG para el diagrama de arquitectura. Ubicación prevista: docs/diagrams/architecture.png. No se almacenarán variantes SVG ni Draw.io de este diagrama. Los diagramas UML y MER conservan su organización independiente.
+Formato aprobado: exclusivamente PNG para el diagrama de arquitectura. Ubicación: docs/diagrams/architecture.png.
+
+![Arquitectura integrada](diagrams/architecture.png)
+ No se almacenarán variantes SVG ni Draw.io de este diagrama. Los diagramas UML y MER conservan su organización independiente.
 
 ## 3. Capas y responsabilidades
 
@@ -32,7 +35,7 @@ Servicios candidatos: UserService, AuthService, CategoryService, ProductService,
 
 Registro público asigna CLIENT. Login verifica correo/contraseña mediante BCrypt y genera JWT firmado con expiración. Solicitudes protegidas: Authorization: Bearer <token>. Spring Security valida firma, vigencia y rol; Service verifica propiedad de pedidos, direcciones y demás recursos. Catálogo público; CLIENT gestiona compra y perfil propios; ADMIN gestiona catálogo, ingredientes, recetas, inventario, producción, pedidos y reportes. No almacenar tarjetas ni datos de pago reales.
 
-CORS restringido a orígenes autorizados; secretos y credenciales fuera de GitHub; HTTPS en despliegue público. Logout elimina token local; no implica revocación en servidor. Duración, biblioteca JWT y almacenamiento de token pendientes de definir. Sin refresh tokens inicialmente.
+No se requiere CORS para el mismo origen; si se autoriza un origen externo, restringirlo explícitamente. Permitir recursos estáticos necesarios; proteger /api por rol y propiedad, independientemente de la visibilidad de las páginas administrativas. Secretos y credenciales fuera de GitHub; HTTPS en despliegue público. Logout elimina token local; no implica revocación en servidor. Duración, biblioteca JWT y almacenamiento de token pendientes de definir. Sin refresh tokens inicialmente.
 
 ## 5. Errores
 
@@ -59,11 +62,11 @@ La transacción sola no garantiza ausencia de carreras. Se requiere mecanismo co
 
 ## 7. Organización objetivo
 
-Monorepo: backend/ (pom.xml, src/main/java/com/bluecake/{config,controller,dto,entity,enums,exception,repository,security,service}, resources/application.properties, src/test), frontend/ (index.html, pages/, admin/, css/, js/, assets/), database/ (schema.sql, seed.sql pendiente), docs/ y docs/diagrams/. Es una estructura objetivo; no implica código implementado.
+Monorepo: backend/ (pom.xml, src/main/java/com/bluecake/{config,controller,dto,entity,enums,exception,repository,security,service}, src/main/resources/application.properties, src/main/resources/static/ (index.html, pages/, admin/, css/, js/, assets/), src/test), database/ (schema.sql, seed.sql pendiente), docs/ y docs/diagrams/. Es una estructura objetivo; no implica código implementado.
 
 ## 8. Despliegue
 
-Desarrollo local: servidor estático frontend (ejemplo puerto 5500), backend Spring Boot (8080), MySQL (3306). Puertos ilustrativos. Cada integrante utiliza el esquema común y datos iniciales cuando estén preparados. Despliegue final Tomcat según clase; WAR si se usa Tomcat externo. Versiones de Java, Spring Boot, Hibernate, MySQL, Tomcat y dependencias por acordar. No desplegar endpoints administrativos desprotegidos.
+Desarrollo local desde IntelliJ IDEA: ejecutar la clase principal de Spring Boot cuando exista; Tomcat integrado (habitualmente 8080) sirve frontend y /api. MySQL independiente (habitualmente 3306). Sin Live Server, Node.js ni puerto frontend separado. Puertos ilustrativos. Cada integrante utiliza el esquema común y datos iniciales cuando estén preparados. Despliegue en un único artefacto Spring Boot con Tomcat integrado según clase; si el profesor exige Tomcat externo, revisar empaquetado WAR y context path. Versiones de Java, Spring Boot, Hibernate, MySQL, Tomcat y dependencias por acordar. No desplegar endpoints administrativos desprotegidos.
 
 ## 9. Calidad
 
@@ -72,7 +75,7 @@ Mantenibilidad: separación por capas y convenciones comunes. Seguridad: JWT, BC
 ## 10. Decisiones arquitectónicas aprobadas
 
 - DA-001 Monolito por capas.
-- DA-002 Frontend y backend separados por API REST.
+- DA-002 Separación lógica frontend/backend por API REST, servidos desde el mismo origen.
 - DA-003 Controladores sin acceso directo a repositorios.
 - DA-004 Reglas de negocio en Service.
 - DA-005 Spring Data JPA.
@@ -82,8 +85,10 @@ Mantenibilidad: separación por capas y convenciones comunes. Seguridad: JWT, BC
 - DA-009 Transacciones en Service.
 - DA-010 Inyección mediante constructores.
 - DA-011 Monorepo.
-- DA-012 Tomcat.
+- DA-012 Tomcat integrado en Spring Boot, un servidor HTTP.
 - DA-013 Tecnologías limitadas a alcance académico.
 - DA-014 OrderService coordina confirmaciones y cancelaciones.
 
-Pendientes: versiones, JWT, concurrencia, detalles de despliegue, contratos REST/DTO, diseño frontend y planificación de sprints. No implementar código Java aún.
+- DA-015 Frontend estático en src/main/resources/static/; un proyecto Maven, ejecución desde IntelliJ IDEA, sin servidor frontend adicional.
+
+Contratos aprobados: [11-api-contracts.md](11-api-contracts.md). Pendientes: versiones, JWT, concurrencia, detalles de despliegue, diseño frontend y planificación de sprints. No implementar código Java aún.

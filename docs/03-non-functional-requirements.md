@@ -1,11 +1,11 @@
-# Requisitos no funcionales — v1.3
+# Requisitos no funcionales — v1.4
 
 ## Seguridad
 
 - RNF-001: Contraseñas almacenadas mediante hash BCrypt.
 - RNF-002: Endpoints protegidos requieren JWT válido y no expirado.
 - RNF-003: Autorización en backend por rol y propiedad del recurso.
-- RNF-004: CORS limitado a orígenes autorizados por entorno.
+- RNF-004: Frontend y API comparten origen HTTP; no habilitar CORS permisivo. Si se autoriza posteriormente un origen externo, restringirlo explícitamente.
 - RNF-005: API no expone contraseñas, hashes, secretos ni información interna sensible.
 - RNF-006: Credenciales MySQL y claves JWT no se publican en GitHub.
 
@@ -42,7 +42,7 @@
 
 - RNF-024: Compatibilidad con Chrome, Firefox y Edge modernos.
 - RNF-025: Comunicación HTTP y JSON entre frontend y backend.
-- RNF-026: Despliegue en Tomcat según procedimiento de clase.
+- RNF-026: Spring Boot con Tomcat integrado sirve recursos estáticos y API en un único origen HTTP; despliegue según procedimiento de clase.
 - RNF-027: Versiones compatibles y comunes de Java, Spring Boot, MySQL y Tomcat.
 
 ## Adiciones v1.1

@@ -1,4 +1,4 @@
-# Visión y alcance — v1.3
+# Visión y alcance — v1.4
 
 BlueCake es una tienda virtual única de postres preparados bajo pedido. Proyecto académico y portafolio de tres desarrolladores, con sprints y GitHub Issues/Projects. Duración y versiones exactas pendientes.
 
@@ -18,10 +18,13 @@ MOD-01 Usuarios y autenticación; MOD-02 Catálogo; MOD-03 Recetas e ingrediente
 Pagos reales, GPS, repartidores, proveedores, lotes y caducidad automatizada, múltiples tiendas, cupones, membresías, favoritos, reseñas, facturación electrónica, notificaciones externas, planificación industrial y aplicaciones móviles nativas.
 
 ## Plan preliminar
-S0 análisis y diseño; S1 fundamentos/JPA; S2 catálogo/REST/DTO/Swagger; S3 usuarios/JWT/CORS; S4 recetas/inventario; S5 compra/pagos; S6 administración/reportes; S7 integración/pruebas/Tomcat. Fechas, estimaciones y responsables pendientes del calendario y diseño técnico. Frontend incremental.
+S0 análisis y diseño; S1 fundamentos/JPA; S2 catálogo/REST/DTO/Swagger; S3 usuarios/JWT y política de mismo origen; S4 recetas/inventario; S5 compra/pagos; S6 administración/reportes; S7 integración/pruebas/Tomcat. Fechas, estimaciones y responsables pendientes del calendario y diseño técnico. Frontend incremental.
 
 ## Precisiones de diseño
 Fecha/hora Colombia; cobertura declarativa sin geolocalización. Productos terminados asignados al pedido, movimientos automáticos. Precios históricos desde creación del pedido; disponibilidad revalidada al pagar. Reportes por fecha de entrega efectiva para ventas y fecha de creación para conteo; total incluye domicilio. Estas precisiones de diseño se documentan para revisión del equipo.
 
 ## Ajustes v1.3
 Categorías solo clasifican productos y se eliminan únicamente cuando no tienen productos asociados. Dinero BigDecimal, ingredientes Double (admiten fracciones), postres Integer. Ver modelo de dominio.
+
+## Ajuste v1.4 — despliegue integrado
+Frontend estático en backend/src/main/resources/static/, servido por Spring Boot con Tomcat integrado desde IntelliJ IDEA. API REST y frontend comparten origen HTTP; no se necesita servidor frontend independiente. MySQL sigue independiente. Alcance funcional sin cambios.
