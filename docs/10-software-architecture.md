@@ -35,7 +35,7 @@ Servicios candidatos: UserService, AuthService, CategoryService, ProductService,
 
 Registro público asigna CLIENT. Login verifica correo/contraseña mediante BCrypt y genera JWT firmado con expiración. Solicitudes protegidas: Authorization: Bearer <token>. Spring Security valida firma, vigencia y rol; Service verifica propiedad de pedidos, direcciones y demás recursos. Catálogo público; CLIENT gestiona compra y perfil propios; ADMIN gestiona catálogo, ingredientes, recetas, inventario, producción, pedidos y reportes. No almacenar tarjetas ni datos de pago reales.
 
-No se requiere CORS para el mismo origen; si se autoriza un origen externo, restringirlo explícitamente. Permitir recursos estáticos necesarios; proteger /api por rol y propiedad, independientemente de la visibilidad de las páginas administrativas. Secretos y credenciales fuera de GitHub; HTTPS en despliegue público. Logout elimina token local; no implica revocación en servidor. Duración, biblioteca JWT y almacenamiento de token pendientes de definir. Sin refresh tokens inicialmente.
+No se requiere CORS para el mismo origen; si se autoriza un origen externo, restringirlo explícitamente. Permitir recursos estáticos necesarios; proteger /api por rol y propiedad, independientemente de la visibilidad de las páginas administrativas. Secretos y credenciales fuera de GitHub; HTTPS en despliegue público. Logout elimina token local; no implica revocación en servidor. JWT en sessionStorage según diseño frontend aprobado; duración y biblioteca JWT pendientes de definir. Sin refresh tokens inicialmente.
 
 ## 5. Errores
 
@@ -91,4 +91,4 @@ Mantenibilidad: separación por capas y convenciones comunes. Seguridad: JWT, BC
 
 - DA-015 Frontend estático en src/main/resources/static/; un proyecto Maven, ejecución desde IntelliJ IDEA, sin servidor frontend adicional.
 
-Contratos aprobados: [11-api-contracts.md](11-api-contracts.md). Pendientes: versiones, JWT, concurrencia, detalles de despliegue, diseño frontend y planificación de sprints. No implementar código Java aún.
+Contratos aprobados: [11-api-contracts.md](11-api-contracts.md). Frontend aprobado: [12-frontend-design.md](12-frontend-design.md). Pendientes: versiones, duración/biblioteca JWT, concurrencia, detalles de despliegue y planificación de sprints. No implementar código Java aún.

@@ -20,9 +20,10 @@ Java, Spring Boot, Maven, Spring Data JPA, MySQL, API REST, DTO, Spring Security
 
 - [Arquitectura de software v1.1](docs/10-software-architecture.md) · [Diagrama PNG](docs/diagrams/architecture.png)
 - [Contratos API REST y DTO](docs/11-api-contracts.md)
+- [Diseño formal del frontend v1.0](docs/12-frontend-design.md)
 
 ## Estado
-Sprint 0: requisitos, dominio, base de datos, arquitectura integrada y contratos REST/DTO aprobados. Pendientes: diseño frontend y planificación de sprints/issues. No existe aún código Java de la aplicación.
+Sprint 0: requisitos, dominio, base de datos, arquitectura integrada, contratos REST/DTO y diseño frontend aprobados. Pendientes: planificación de sprints/issues y configuración inicial del proyecto. No existe aún código Java de la aplicación.
 
 ## Organización y ejecución prevista
 Proyecto Maven en backend/, abrirlo en IntelliJ IDEA una vez generado pom.xml. Frontend HTML/CSS/JS en backend/src/main/resources/static/ (index.html futuro); Tomcat integrado sirve páginas y /api en el mismo origen (normalmente localhost:8080). MySQL independiente (3306). Sin Live Server ni puerto frontend separado. La carpeta backend todavía es un esqueleto, no ejecutable.
