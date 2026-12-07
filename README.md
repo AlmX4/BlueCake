@@ -5,7 +5,7 @@ Ecommerce académico de postres preparados bajo pedido, desarrollado por tres in
 ## Tecnologías
 Java, Spring Boot, Maven, Spring Data JPA, MySQL, API REST, DTO, Spring Security JWT, CORS, OpenAPI/Swagger, HTML, CSS, JavaScript nativo y Apache Tomcat.
 
-## Documentación v1.2
+## Documentación v1.3
 - [Visión y alcance](docs/01-vision-and-scope.md)
 - [Requisitos funcionales](docs/02-functional-requirements.md)
 - [Requisitos no funcionales](docs/03-non-functional-requirements.md)
@@ -13,9 +13,10 @@ Java, Spring Boot, Maven, Spring Data JPA, MySQL, API REST, DTO, Spring Security
 - [Historias de usuario](docs/05-user-stories.md)
 - [Trazabilidad](docs/06-traceability-matrix.md)
 - [Restricciones técnicas](docs/07-technical-constraints.md)
+- [Modelo de dominio v1.1](docs/08-domain-model.md)
 
 ## Estado
-Sprint 0: análisis consolidado; diseño de dominio, base de datos, contratos REST, interfaces y planificación técnica pendientes. No existe aún código ejecutable.
+Sprint 0: análisis y modelo de dominio consolidados; UML formal, base de datos, contratos REST, interfaces y planificación técnica pendientes. No existe aún código ejecutable.
 
 ## Colaboración
 Consultar [CONTRIBUTING.md](CONTRIBUTING.md) y [AGENTS.md](AGENTS.md). La rama develop integra el trabajo; main queda reservada para la entrega final.
