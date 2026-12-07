@@ -18,8 +18,10 @@ Java, Spring Boot, Maven, Spring Data JPA, MySQL, API REST, DTO, Spring Security
 - [Esquema SQL](database/schema.sql)
 - [UML editable (Draw.io)](docs/diagrams/class-diagram.drawio) · [Vista SVG](docs/diagrams/class-diagram.svg)
 
+- [Arquitectura de software v1.0](docs/10-software-architecture.md)
+
 ## Estado
-Sprint 0: análisis, modelo de dominio, UML y diseño de base de datos consolidados. Pendientes: importar esquema en MySQL Workbench y exportar MER, arquitectura formal, contratos REST, interfaces y planificación técnica. No existe aún código Java de la aplicación.
+Sprint 0: análisis, modelo de dominio, UML, diseño de base de datos y arquitectura aprobados. Diagramas UML y MER exportados localmente por el equipo; pendientes de incorporar las imágenes finales si aún no están en el repositorio. Diagrama de arquitectura PNG pendiente de carga. Próximos entregables: contratos REST/DTO, interfaces y planificación técnica. No existe aún código Java de la aplicación.
 
 ## Colaboración
 Consultar [CONTRIBUTING.md](CONTRIBUTING.md) y [AGENTS.md](AGENTS.md). La rama develop integra el trabajo; main queda reservada para la entrega final.
