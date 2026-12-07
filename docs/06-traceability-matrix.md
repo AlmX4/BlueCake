@@ -1,9 +1,9 @@
-# Matriz de trazabilidad — v1.2
+# Matriz de trazabilidad — v1.3
 
 | Módulo | RF | RN principales | HU |
 |---|---|---|---|
 | MOD-01 Usuarios | 001–008 | 001–007,080 | 001–005 |
-| MOD-02 Catálogo | 009–017 | 008–017 | 006–010 |
+| MOD-02 Catálogo | 009–017 | 008–017,092 | 006–010 |
 | MOD-03 Recetas | 018–023 | 018–025 | 011–013 |
 | MOD-04 Inventario | 024–032,069 | 026–038,081–084 | 014–017,024,025,027 |
 | MOD-05 Carrito | 033–039 | 039–046,087–090 | 016,018–020,021,024,027 |
@@ -21,7 +21,7 @@
 | HU-003 | Controlar acceso según rol | 008 | 003–006,080 | Alta | 002 |
 | HU-004 | Gestionar perfil personal | 005–006 | 001,003,006,059 | Media | 003 |
 | HU-005 | Consultar clientes registrados | 007 | 004,006 | Media | 003 |
-| HU-006 | Gestionar categorías | 009 | 008,014,016 | Alta | 003 |
+| HU-006 | Gestionar categorías | 009 | 008,014,016,092 | Alta | 003 |
 | HU-007 | Gestionar productos | 010–012 | 008,014–017 | Alta | 006 |
 | HU-008 | Gestionar variantes | 013–014 | 009–015,021–024 | Alta | 007 |
 | HU-009 | Consultar y buscar catálogo | 015–016 | 009,014 | Alta | 007,008 |
