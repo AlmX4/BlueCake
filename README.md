@@ -24,7 +24,9 @@ Java 21, Spring Boot, Maven, Spring Data JPA, MySQL, API REST, DTO, Spring Secur
 - [Planificación y backlog](docs/13-sprint-planning.md)
 
 ## Estado
-Sprint 0: requisitos, dominio, base de datos, arquitectura integrada, contratos REST/DTO y diseño frontend aprobados. Planificación aprobada; creación de Issues y configuración inicial pendientes. No existe aún código Java de la aplicación.
+Sprint 0: requisitos, dominio, base de datos, arquitectura integrada, contratos REST/DTO y diseño frontend aprobados. Planificación aprobada y 47 Issues creados y asignados; Sprint 0 documental completado. Configuración de GitHub Projects, versiones de dependencias y arranque de S1 pendientes.
+
+[Backlog de Issues](https://github.com/AlmX4/BlueCake/issues) No existe aún código Java de la aplicación.
 
 ## Organización y ejecución prevista
 Proyecto Maven en backend/, abrirlo en IntelliJ IDEA una vez generado pom.xml. Frontend HTML/CSS/JS en backend/src/main/resources/static/ (index.html futuro); Tomcat integrado sirve páginas y /api en el mismo origen (normalmente localhost:8080). MySQL independiente (3306). Sin Live Server ni puerto frontend separado. La carpeta backend todavía es un esqueleto, no ejecutable.
