@@ -1,4 +1,4 @@
-# Restricciones técnicas — v1.2
+# Restricciones técnicas — v1.3
 
 - RT-001: Backend Java y Spring Boot.
 - RT-002: Maven para dependencias.
@@ -18,7 +18,7 @@
 - RT-016: No introducir tecnologías fuera del temario autorizado.
 
 ## Arquitectura
-Monolito por capas: controller, service, repository, entity, dto, security, exception, config, enums. DTO manuales; BigDecimal para dinero. frontend/ separado de backend/ dentro del monorepo. Versiones exactas y empaquetado Tomcat según clase.
+Monolito por capas: controller, service, repository, entity, dto, security, exception, config, enums. DTO manuales; BigDecimal para dinero (DECIMAL(12,2)), Double para ingredientes (DOUBLE), Integer para unidades de postres (INT). Normalización y validación de cantidades según modelo de dominio. frontend/ separado de backend/ dentro del monorepo. Versiones exactas y empaquetado Tomcat según clase.
 
 ## Exclusiones
 Docker, Kubernetes, Flyway, Liquibase, MapStruct, microservicios, arquitectura hexagonal, React/Angular/Vue, Redis, RabbitMQ/Kafka, pagos reales y mensajería externa. JUnit/Mockito no obligatorios mientras no se estudien. No publicar endpoints administrativos sin seguridad.
