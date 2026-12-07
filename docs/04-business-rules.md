@@ -1,4 +1,4 @@
-# Reglas de negocio — v1.2
+# Reglas de negocio — v1.3
 
 ## Usuarios
 
@@ -16,9 +16,9 @@
 - RN-009: Producto comercializable requiere al menos una variante activa.
 - RN-010: Variante pertenece a un producto.
 - RN-011: Combinación tamaño/sabor única por producto.
-- RN-012: Precio de variante mayor que cero.
+- RN-012: Precio de variante mayor que cero, expresado en COP con hasta dos decimales.
 - RN-013: Tamaño y sabor libres, configurados por ADMIN.
-- RN-014: Categorías, productos y variantes inactivos no se usan en compras nuevas.
+- RN-014: Productos y variantes inactivos no se usan en compras nuevas; las categorías no tienen estado de activación.
 - RN-015: No eliminar físicamente productos/variantes con historial de pedidos.
 - RN-016: Solo ADMIN gestiona catálogo.
 - RN-017: Imágenes mediante URL, no binarios en MySQL.
@@ -27,7 +27,7 @@
 
 - RN-018: Ingrediente tiene unidad definida.
 - RN-019: Unidades: gramos, mililitros, unidades.
-- RN-020: Cantidad requerida mayor que cero.
+- RN-020: Cantidad requerida finita y mayor que cero; admite fracciones según unidad y precisión acordada.
 - RN-021: Cada variante tiene receta propia.
 - RN-022: Receta comercializable contiene al menos un ingrediente.
 - RN-023: Ingrediente no repetido dentro de receta.
@@ -36,8 +36,8 @@
 
 ## Inventario
 
-- RN-026: Stock inicial no negativo.
-- RN-027: Entrada manual positiva y con motivo obligatorio.
+- RN-026: Stock inicial cero y existencias finitas, no negativas.
+- RN-027: Entrada manual finita, positiva y con motivo obligatorio; admite fracciones.
 - RN-028: Descuento automático de ingredientes únicamente al confirmar pedido.
 - RN-029: Carrito no descuenta ni reserva ingredientes.
 - RN-030: Disponibilidad depende del stock de ingredientes, sin límite diario.
@@ -109,7 +109,7 @@
 ## Adiciones v1.1
 
 - RN-080: ADMIN inicial mediante carga de datos; sin registro público.
-- RN-081: Salida manual de ingrediente positiva y con justificación.
+- RN-081: Salida manual de ingrediente finita, positiva y con justificación; admite fracciones.
 - RN-082: Salida manual no supera stock disponible.
 - RN-083: No modificar stock directamente sin movimiento.
 - RN-084: Movimientos inmutables; corregir con nuevo movimiento.
@@ -124,6 +124,10 @@
 - RN-090: Cancelar PENDING conserva y desbloquea carrito.
 - RN-091: Si entrega deja de cumplir 48 horas, cancelar pedido pendiente y crear uno nuevo con fecha válida.
 
+## Ajustes v1.3
+
+- RN-092: Una categoría solo podrá eliminarse físicamente si no tiene productos asociados, incluidos inactivos.
+
 ## Transiciones
 
 PENDING → CONFIRMED (pago aprobado y descuento atómico); PENDING → CANCELLED (sin restitución); CONFIRMED → CANCELLED (restitución exacta y reembolso); CONFIRMED → IN_PREPARATION → READY → SHIPPED → DELIVERED. READY registra entrada de postres, SHIPPED salida. Rechazo de pago mantiene PENDING. No se permiten otras transiciones.
@@ -131,3 +135,5 @@ PENDING → CONFIRMED (pago aprobado y descuento atómico); PENDING → CANCELLE
 ## Cálculos y precisiones
 
 Subtotal = suma de cantidad × precio unitario; total = subtotal + COP 5000. Disponibilidad individual = mínimo de floor(stock/cantidad por receta) de todos los ingredientes. Para pedidos acumular consumo por ingrediente. Cancelaciones restituyen cantidades de movimientos originales, no recetas actuales. Usar precios, dirección y tarifa históricos. Ventas incluyen domicilio; filtrar por entrega efectiva; conteo de todos los pedidos por creación; top cinco por unidades. Fechas en America/Bogota, cobertura declarativa Cúcuta. Correcciones manuales solo de ingredientes; movimientos de productos terminados automáticos. Estas últimas precisiones son decisiones de diseño para revisión del equipo.
+
+Los importes monetarios se representan con BigDecimal y las cantidades de ingredientes con Double, normalizadas según el modelo de dominio; las unidades de postres son Integer. El subtotal de OrderItem se calcula con el precio histórico y cantidad.
