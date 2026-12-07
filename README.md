@@ -14,9 +14,12 @@ Java, Spring Boot, Maven, Spring Data JPA, MySQL, API REST, DTO, Spring Security
 - [Trazabilidad](docs/06-traceability-matrix.md)
 - [Restricciones técnicas](docs/07-technical-constraints.md)
 - [Modelo de dominio v1.1](docs/08-domain-model.md)
+- [Diseño de base de datos y diccionario](docs/09-database-design.md)
+- [Esquema SQL](database/schema.sql)
+- [UML editable (Draw.io)](docs/diagrams/class-diagram.drawio) · [Vista SVG](docs/diagrams/class-diagram.svg)
 
 ## Estado
-Sprint 0: análisis y modelo de dominio consolidados; UML formal, base de datos, contratos REST, interfaces y planificación técnica pendientes. No existe aún código ejecutable.
+Sprint 0: análisis, modelo de dominio, UML y diseño de base de datos consolidados. Pendientes: importar esquema en MySQL Workbench y exportar MER, arquitectura formal, contratos REST, interfaces y planificación técnica. No existe aún código Java de la aplicación.
 
 ## Colaboración
 Consultar [CONTRIBUTING.md](CONTRIBUTING.md) y [AGENTS.md](AGENTS.md). La rama develop integra el trabajo; main queda reservada para la entrega final.
