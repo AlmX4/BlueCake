@@ -7,6 +7,8 @@
 
 USE `bluecake`;
 
+START TRANSACTION;
+
 -- 1. Users (BCrypt hashes generated with Spring Security BCrypt, cost 10)
 INSERT INTO `users` (`id`, `first_name`, `last_name`, `email`, `password`, `phone`, `role`) VALUES
     (1, 'BlueCake', 'Admin', 'admin@bluecake.local', '$2a$10$RGpQxkjM0NfFwi4sKb7ZDuLnjiZadtleDgWNkZoaJO.YWdC8.VDJC', '3000000001', 'ADMIN'),
@@ -72,3 +74,5 @@ INSERT INTO `ingredient_movements` (`ingredient_id`, `order_id`, `type`, `reason
     (5, NULL, 'IN', 'RESTOCK', 60, 'Initial inventory restock', '2026-12-09 09:00:00'),
     (6, NULL, 'IN', 'RESTOCK', 3000, 'Initial inventory restock', '2026-12-09 09:00:00'),
     (7, NULL, 'IN', 'RESTOCK', 2500, 'Initial inventory restock', '2026-12-09 09:00:00');
+
+COMMIT;
