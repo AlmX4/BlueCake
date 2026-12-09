@@ -2,12 +2,14 @@ package com.bluecake.exception;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Positive;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -74,6 +76,22 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
+    void shouldReturn400ForPositiveConstraintOnPathVariable() throws Exception {
+        mockMvc.perform(get("/test/positive/0"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.message").value("Id must be positive"));
+    }
+
+    @Test
+    void shouldReturn405ForUnsupportedHttpMethod() throws Exception {
+        mockMvc.perform(post("/test/bad-request"))
+                .andExpect(status().isMethodNotAllowed())
+                .andExpect(jsonPath("$.status").value(405))
+                .andExpect(jsonPath("$.message").value("HTTP method 'POST' is not supported for this endpoint"));
+    }
+
+    @Test
     void shouldReturn404ForResourceNotFoundException() throws Exception {
         mockMvc.perform(get("/test/not-found"))
                 .andExpect(status().isNotFound())
@@ -103,6 +121,10 @@ class GlobalExceptionHandlerTest {
         @GetMapping("/test/bad-request")
         void badRequest() {
             throw new BadRequestException("Invalid quantity");
+        }
+
+        @GetMapping("/test/positive/{id}")
+        void positiveId(@PathVariable @Positive(message = "Id must be positive") Long id) {
         }
 
         @PostMapping("/test/validate")
