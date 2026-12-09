@@ -85,7 +85,9 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
     public ResponseEntity<ErrorResponseDTO> handleMethodNotSupported(HttpRequestMethodNotSupportedException ex) {
         String message = "HTTP method '" + ex.getMethod() + "' is not supported for this endpoint";
-        return buildResponse(HttpStatus.METHOD_NOT_ALLOWED, message);
+        return ResponseEntity.status(HttpStatus.METHOD_NOT_ALLOWED)
+                .headers(ex.getHeaders())
+                .body(new ErrorResponseDTO(HttpStatus.METHOD_NOT_ALLOWED.value(), message));
     }
 
     @ExceptionHandler({NoResourceFoundException.class, NoHandlerFoundException.class})
