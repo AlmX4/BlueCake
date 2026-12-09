@@ -1,0 +1,12 @@
+# Copy this file to application-local.properties (ignored by Git) and fill in your local values.
+# Never commit application-local.properties or real credentials to GitHub.
+
+# server.port=8080
+
+spring.datasource.url=jdbc:mysql://localhost:3306/bluecake?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=America/Bogota
+spring.datasource.username=your_mysql_user
+spring.datasource.password=your_mysql_password
+
+# Base64 or plain 256-bit (32+ chars) secret used to sign JWT tokens locally
+app.jwt.secret=replace-with-a-local-secret-of-at-least-32-characters
+app.jwt.expiration-ms=86400000
