@@ -46,7 +46,9 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             FilterChain filterChain) throws ServletException, IOException {
 
         String authHeader = request.getHeader(AUTHORIZATION_HEADER);
-        if (authHeader == null || !authHeader.startsWith(BEARER_PREFIX)) {
+        if (authHeader == null
+                || authHeader.length() < BEARER_PREFIX.length()
+                || !authHeader.regionMatches(true, 0, BEARER_PREFIX, 0, BEARER_PREFIX.length())) {
             filterChain.doFilter(request, response);
             return;
         }
@@ -72,7 +74,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             if (email == null || email.isBlank()
                     || userIdClaim == null
                     || !(userIdClaim instanceof Integer || userIdClaim instanceof Long)
-                    || roleClaim == null || roleClaim.isBlank()) {
+                    || roleClaim == null || roleClaim.isBlank()
+                    || claims.getExpiration() == null) {
                 SecurityContextHolder.clearContext();
                 filterChain.doFilter(request, response);
                 return;

@@ -135,6 +135,22 @@ class JwtServiceTest {
         assertThrows(ExpiredJwtException.class, () -> jwtService.parseClaims(expiredToken));
     }
 
+    @Test
+    void shouldRejectSignedTokenWithoutExpirationClaim() {
+        JwtService jwtService = new JwtService(VALID_SECRET, EXPIRATION_MS);
+        SecretKey key = Keys.hmacShaKeyFor(VALID_SECRET.getBytes(StandardCharsets.UTF_8));
+
+        String tokenWithoutExp = Jwts.builder()
+                .subject("laura@example.com")
+                .claim("userId", 10L)
+                .claim("role", Role.CLIENT.name())
+                .issuedAt(new Date())
+                .signWith(key, Jwts.SIG.HS256)
+                .compact();
+
+        assertFalse(jwtService.isTokenValid(tokenWithoutExp));
+    }
+
     private User buildUser(Long id, String email, Role role) {
         User user = new User();
         ReflectionTestUtils.setField(user, "id", id);

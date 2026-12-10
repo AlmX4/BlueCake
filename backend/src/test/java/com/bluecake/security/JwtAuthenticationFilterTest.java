@@ -29,6 +29,8 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -85,6 +87,14 @@ class JwtAuthenticationFilterTest {
         filter.doFilterInternal(blankBearerRequest, response3, filterChain);
         assertNull(SecurityContextHolder.getContext().getAuthentication());
         verify(filterChain).doFilter(blankBearerRequest, response3);
+
+        MockHttpServletRequest bearerNoSpaceRequest = new MockHttpServletRequest();
+        bearerNoSpaceRequest.addHeader("Authorization", "BearerNoSpace");
+        MockHttpServletResponse response4 = new MockHttpServletResponse();
+
+        filter.doFilterInternal(bearerNoSpaceRequest, response4, filterChain);
+        assertNull(SecurityContextHolder.getContext().getAuthentication());
+        verify(filterChain).doFilter(bearerNoSpaceRequest, response4);
 
         verifyNoInteractions(customUserDetailsService);
     }
@@ -264,6 +274,70 @@ class JwtAuthenticationFilterTest {
 
         assertNull(SecurityContextHolder.getContext().getAuthentication());
         verify(filterChain).doFilter(request, response);
+    }
+
+    @Test
+    void shouldClearContextAndContinueWhenSignedTokenHasNoExpirationClaim() throws Exception {
+        SecretKey key = Keys.hmacShaKeyFor(TEST_SECRET.getBytes(StandardCharsets.UTF_8));
+        String tokenWithoutExp = Jwts.builder()
+                .subject("laura@example.com")
+                .claim("userId", 10L)
+                .claim("role", Role.CLIENT.name())
+                .issuedAt(new Date())
+                .signWith(key, Jwts.SIG.HS256)
+                .compact();
+
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.addHeader("Authorization", "Bearer " + tokenWithoutExp);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        filter.doFilterInternal(request, response, filterChain);
+
+        assertNull(SecurityContextHolder.getContext().getAuthentication());
+        verifyNoInteractions(customUserDetailsService);
+        verify(filterChain).doFilter(request, response);
+    }
+
+    @Test
+    void shouldAuthenticateSameJwtWithCaseInsensitiveBearerPrefixAndPreserveTokenCasing() throws Exception {
+        JwtService jwtServiceSpy = spy(jwtService);
+        JwtAuthenticationFilter spyFilter = new JwtAuthenticationFilter(jwtServiceSpy, customUserDetailsService);
+
+        User client = buildUser(10L, "laura@example.com", Role.CLIENT);
+        String token = jwtService.generateToken(client);
+        AuthenticatedUser authenticatedUser = AuthenticatedUser.from(client);
+
+        when(customUserDetailsService.loadUserByUsername("laura@example.com")).thenReturn(authenticatedUser);
+
+        MockHttpServletRequest standardPrefixRequest = new MockHttpServletRequest();
+        standardPrefixRequest.addHeader("Authorization", "Bearer " + token);
+        MockHttpServletResponse response1 = new MockHttpServletResponse();
+
+        spyFilter.doFilterInternal(standardPrefixRequest, response1, filterChain);
+
+        Authentication auth1 = SecurityContextHolder.getContext().getAuthentication();
+        assertNotNull(auth1);
+        assertTrue(auth1.isAuthenticated());
+        AuthenticatedUser principal1 = assertInstanceOf(AuthenticatedUser.class, auth1.getPrincipal());
+        assertEquals(10L, principal1.getId());
+        verify(filterChain).doFilter(standardPrefixRequest, response1);
+
+        SecurityContextHolder.clearContext();
+
+        MockHttpServletRequest lowercasePrefixRequest = new MockHttpServletRequest();
+        lowercasePrefixRequest.addHeader("Authorization", "bearer " + token);
+        MockHttpServletResponse response2 = new MockHttpServletResponse();
+
+        spyFilter.doFilterInternal(lowercasePrefixRequest, response2, filterChain);
+
+        Authentication auth2 = SecurityContextHolder.getContext().getAuthentication();
+        assertNotNull(auth2);
+        assertTrue(auth2.isAuthenticated());
+        AuthenticatedUser principal2 = assertInstanceOf(AuthenticatedUser.class, auth2.getPrincipal());
+        assertEquals(10L, principal2.getId());
+        verify(filterChain).doFilter(lowercasePrefixRequest, response2);
+
+        verify(jwtServiceSpy, times(2)).parseClaims(token);
     }
 
     private User buildUser(Long id, String email, Role role) {

@@ -253,6 +253,38 @@ class RoleAccessSecurityIntegrationTest {
                 .andExpect(jsonPath("$.ownerId").value(20));
     }
 
+    @Test
+    void shouldRejectSignedJwtWithoutExpirationClaimOnProtectedRoutes() throws Exception {
+        String tokenWithoutExp = buildTokenWithoutExpiration("laura@example.com", 10L, Role.CLIENT.name());
+
+        mockMvc.perform(get("/api/users/me")
+                        .header("Authorization", "Bearer " + tokenWithoutExp))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401))
+                .andExpect(jsonPath("$.message").value(AUTH_REQUIRED_MSG));
+
+        mockMvc.perform(get("/api/cart")
+                        .header("Authorization", "Bearer " + tokenWithoutExp))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401))
+                .andExpect(jsonPath("$.message").value(AUTH_REQUIRED_MSG));
+    }
+
+    @Test
+    void shouldAuthenticateSameJwtWithCaseInsensitiveBearerPrefix() throws Exception {
+        mockMvc.perform(get("/api/users/me")
+                        .header("Authorization", "Bearer " + clientToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.userId").value(10))
+                .andExpect(jsonPath("$.role").value("CLIENT"));
+
+        mockMvc.perform(get("/api/users/me")
+                        .header("Authorization", "bearer " + clientToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.userId").value(10))
+                .andExpect(jsonPath("$.role").value("CLIENT"));
+    }
+
     private String buildExpiredToken(String email, Long userId, String role) {
         SecretKey key = Keys.hmacShaKeyFor(jwtSecret.getBytes(StandardCharsets.UTF_8));
         return Jwts.builder()
@@ -261,6 +293,17 @@ class RoleAccessSecurityIntegrationTest {
                 .claim("role", role)
                 .issuedAt(new Date(System.currentTimeMillis() - 120_000L))
                 .expiration(new Date(System.currentTimeMillis() - 60_000L))
+                .signWith(key, Jwts.SIG.HS256)
+                .compact();
+    }
+
+    private String buildTokenWithoutExpiration(String email, Long userId, String role) {
+        SecretKey key = Keys.hmacShaKeyFor(jwtSecret.getBytes(StandardCharsets.UTF_8));
+        return Jwts.builder()
+                .subject(email)
+                .claim("userId", userId)
+                .claim("role", role)
+                .issuedAt(new Date())
                 .signWith(key, Jwts.SIG.HS256)
                 .compact();
     }
