@@ -1,5 +1,7 @@
 package com.bluecake.service;
 
+import com.bluecake.dto.auth.LoginRequestDTO;
+import com.bluecake.dto.auth.LoginResponseDTO;
 import com.bluecake.dto.auth.RegisterRequestDTO;
 import com.bluecake.dto.user.UserResponseDTO;
 import com.bluecake.entity.Cart;
@@ -9,7 +11,9 @@ import com.bluecake.exception.BadRequestException;
 import com.bluecake.exception.ConflictException;
 import com.bluecake.repository.CartRepository;
 import com.bluecake.repository.UserRepository;
+import com.bluecake.security.JwtService;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -31,6 +35,7 @@ public class AuthService {
     private static final int MIN_PHONE_DIGITS = 7;
     private static final int MIN_PASSWORD_CODE_POINTS = 8;
     private static final int MAX_PASSWORD_UTF8_BYTES = 72;
+    private static final String INVALID_CREDENTIALS_MESSAGE = "Invalid email or password";
 
     private static final Pattern CONTAINS_DIGIT = Pattern.compile("\\p{Nd}");
     private static final Pattern CONTAINS_LETTER = Pattern.compile("\\p{L}");
@@ -41,14 +46,49 @@ public class AuthService {
     private final UserRepository userRepository;
     private final CartRepository cartRepository;
     private final PasswordEncoder passwordEncoder;
+    private final JwtService jwtService;
 
     public AuthService(
             UserRepository userRepository,
             CartRepository cartRepository,
-            PasswordEncoder passwordEncoder) {
+            PasswordEncoder passwordEncoder,
+            JwtService jwtService) {
         this.userRepository = userRepository;
         this.cartRepository = cartRepository;
         this.passwordEncoder = passwordEncoder;
+        this.jwtService = jwtService;
+    }
+
+    @Transactional(readOnly = true)
+    public LoginResponseDTO login(LoginRequestDTO request) {
+        if (request == null) {
+            throw new BadRequestException("Login request is required");
+        }
+
+        String rawEmail = request.getEmail();
+        if (rawEmail == null || rawEmail.isBlank()) {
+            throw new BadRequestException("Email is required");
+        }
+
+        String password = request.getPassword();
+        if (password == null || password.isBlank()) {
+            throw new BadRequestException("Password is required");
+        }
+
+        String normalizedEmail = rawEmail.trim().toLowerCase(Locale.ROOT);
+        if (password.getBytes(StandardCharsets.UTF_8).length > MAX_PASSWORD_UTF8_BYTES) {
+            throw new BadCredentialsException(INVALID_CREDENTIALS_MESSAGE);
+        }
+
+        User user = userRepository.findByEmail(normalizedEmail)
+                .orElseThrow(() -> new BadCredentialsException(INVALID_CREDENTIALS_MESSAGE));
+
+        if (!passwordEncoder.matches(password, user.getPassword())) {
+            throw new BadCredentialsException(INVALID_CREDENTIALS_MESSAGE);
+        }
+
+        String token = jwtService.generateToken(user);
+        return new LoginResponseDTO(token, toUserResponseDTO(user));
     }
 
     @Transactional

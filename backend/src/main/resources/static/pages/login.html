@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Iniciar sesión | BlueCake</title>
+    <link rel="stylesheet" href="../css/base.css">
+    <link rel="stylesheet" href="../css/components.css">
+    <link rel="stylesheet" href="../css/store.css">
+</head>
+<body>
+    <header id="store-header"></header>
+
+    <main class="store-main">
+        <section class="card auth-card" aria-labelledby="login-title">
+            <h1 id="login-title">Iniciar sesión</h1>
+            <p class="auth-subtitle">Ingresa con tu cuenta para continuar en BlueCake.</p>
+
+            <p id="session-banner" class="message" role="status" aria-live="polite" hidden></p>
+            <p id="login-message" class="message" role="alert" aria-live="polite" hidden></p>
+
+            <form id="login-form" novalidate>
+                <div class="form-field">
+                    <label for="email">Correo electrónico</label>
+                    <input
+                        id="email"
+                        name="email"
+                        type="email"
+                        required
+                        autocomplete="email"
+                    >
+                </div>
+
+                <div class="form-field">
+                    <label for="password">Contraseña</label>
+                    <input
+                        id="password"
+                        name="password"
+                        type="password"
+                        required
+                        autocomplete="current-password"
+                    >
+                </div>
+
+                <div class="form-actions">
+                    <button id="login-submit" class="button" type="submit">Iniciar sesión</button>
+                </div>
+            </form>
+
+            <p class="auth-footer">
+                <a id="register-link" href="./register.html">¿No tienes cuenta? Regístrate</a>
+            </p>
+        </section>
+    </main>
+
+    <footer id="store-footer"></footer>
+
+    <script type="module" src="../js/store/login.js"></script>
+</body>
+</html>

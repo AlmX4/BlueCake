@@ -6,6 +6,8 @@ import jakarta.validation.constraints.Positive;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.authentication.InsufficientAuthenticationException;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -111,6 +113,22 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
+    void shouldReturn401ForBadCredentialsException() throws Exception {
+        mockMvc.perform(get("/test/bad-credentials"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401))
+                .andExpect(jsonPath("$.message").value("Invalid email or password"));
+    }
+
+    @Test
+    void shouldReturn401ForGenericAuthenticationException() throws Exception {
+        mockMvc.perform(get("/test/auth-required"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401))
+                .andExpect(jsonPath("$.message").value("Authentication is required or token is invalid"));
+    }
+
+    @Test
     void shouldReturn500WithoutSensitiveDetailsForUnexpectedException() throws Exception {
         mockMvc.perform(get("/test/unexpected"))
                 .andExpect(status().isInternalServerError())
@@ -146,6 +164,16 @@ class GlobalExceptionHandlerTest {
         @GetMapping("/test/conflict")
         void conflict() {
             throw new ConflictException("Ingredientes insuficientes");
+        }
+
+        @GetMapping("/test/bad-credentials")
+        void badCredentials() {
+            throw new BadCredentialsException("Internal details should not leak");
+        }
+
+        @GetMapping("/test/auth-required")
+        void authRequired() {
+            throw new InsufficientAuthenticationException("Missing auth");
         }
 
         @GetMapping("/test/unexpected")
