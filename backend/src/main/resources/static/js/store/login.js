@@ -182,3 +182,5 @@ form.addEventListener("submit", async (event) => {
         handleSubmitError(error);
     }
 });
+
+submitButton.disabled = false;

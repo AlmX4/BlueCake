@@ -101,7 +101,8 @@ public class JwtService {
             String role = claims.get(CLAIM_ROLE, String.class);
             return email != null && !email.isBlank()
                     && userId != null
-                    && role != null && !role.isBlank();
+                    && role != null && !role.isBlank()
+                    && claims.getExpiration() != null;
         } catch (JwtException | IllegalArgumentException ex) {
             return false;
         }

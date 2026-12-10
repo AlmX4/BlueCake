@@ -1,0 +1,420 @@
+package com.bluecake.security;
+
+import com.bluecake.entity.User;
+import com.bluecake.enums.Role;
+import com.bluecake.repository.UserRepository;
+import io.jsonwebtoken.Jwts;
+import io.jsonwebtoken.security.Keys;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import javax.crypto.SecretKey;
+import java.nio.charset.StandardCharsets;
+import java.util.Date;
+import java.util.Map;
+import java.util.Optional;
+
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+@Import(RoleAccessSecurityIntegrationTest.TestSecurityEndpointsConfig.class)
+class RoleAccessSecurityIntegrationTest {
+
+    private static final String AUTH_REQUIRED_MSG = "Authentication is required or token is invalid";
+    private static final String ACCESS_DENIED_MSG = "Access denied: insufficient permissions";
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private JwtService jwtService;
+
+    @Value("${app.jwt.secret}")
+    private String jwtSecret;
+
+    @MockitoBean
+    private UserRepository userRepository;
+
+    private User clientUser;
+    private User adminUser;
+    private String clientToken;
+    private String adminToken;
+
+    @BeforeEach
+    void setUp() {
+        clientUser = buildUser(10L, "laura@example.com", Role.CLIENT);
+        adminUser = buildUser(1L, "admin@bluecake.local", Role.ADMIN);
+
+        when(userRepository.findByEmail("laura@example.com")).thenReturn(Optional.of(clientUser));
+        when(userRepository.findByEmail("admin@bluecake.local")).thenReturn(Optional.of(adminUser));
+
+        clientToken = jwtService.generateToken(clientUser);
+        adminToken = jwtService.generateToken(adminUser);
+    }
+
+    @Test
+    void shouldPermitPublicCatalogRoutesWithoutTokenAndEvenWithExpiredToken() throws Exception {
+        String expiredToken = buildExpiredToken("laura@example.com", 10L, Role.CLIENT.name());
+
+        mockMvc.perform(get("/api/categories"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.route").value("public-categories"));
+
+        mockMvc.perform(get("/api/products"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.route").value("public-products"));
+
+        mockMvc.perform(get("/api/products/42"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.route").value("public-product-42"));
+
+        mockMvc.perform(get("/api/products/42")
+                        .header("Authorization", "Bearer " + expiredToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.route").value("public-product-42"));
+    }
+
+    @Test
+    void shouldRejectNonPublicSiblingCatalogRoutesWhenUnauthenticated() throws Exception {
+        mockMvc.perform(get("/api/products/1/extra"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401))
+                .andExpect(jsonPath("$.message").value(AUTH_REQUIRED_MSG));
+
+        mockMvc.perform(post("/api/categories"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401))
+                .andExpect(jsonPath("$.message").value(AUTH_REQUIRED_MSG));
+    }
+
+    @Test
+    void shouldAllowBothClientAndAdminOnAuthMeRoutesAndRejectInvalidTokens() throws Exception {
+        mockMvc.perform(get("/api/users/me"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401))
+                .andExpect(jsonPath("$.message").value(AUTH_REQUIRED_MSG));
+
+        mockMvc.perform(get("/api/users/me")
+                        .header("Authorization", "Bearer invalid.jwt.token"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401))
+                .andExpect(jsonPath("$.message").value(AUTH_REQUIRED_MSG));
+
+        String expiredToken = buildExpiredToken("laura@example.com", 10L, Role.CLIENT.name());
+        mockMvc.perform(get("/api/users/me")
+                        .header("Authorization", "Bearer " + expiredToken))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401))
+                .andExpect(jsonPath("$.message").value(AUTH_REQUIRED_MSG));
+
+        mockMvc.perform(get("/api/users/me")
+                        .header("Authorization", "Bearer " + clientToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.userId").value(10))
+                .andExpect(jsonPath("$.role").value("CLIENT"));
+
+        mockMvc.perform(put("/api/users/me")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.userId").value(1))
+                .andExpect(jsonPath("$.role").value("ADMIN"));
+    }
+
+    @Test
+    void shouldRestrictClientRoutesToClientRoleOnly() throws Exception {
+        mockMvc.perform(get("/api/cart"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401))
+                .andExpect(jsonPath("$.message").value(AUTH_REQUIRED_MSG));
+
+        mockMvc.perform(get("/api/cart")
+                        .header("Authorization", "Bearer " + clientToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.route").value("client-cart"));
+
+        mockMvc.perform(post("/api/orders/5/payments")
+                        .header("Authorization", "Bearer " + clientToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.route").value("client-order-payments-5"));
+
+        mockMvc.perform(get("/api/addresses")
+                        .header("Authorization", "Bearer " + clientToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.route").value("client-addresses"));
+
+        mockMvc.perform(get("/api/cart")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status").value(403))
+                .andExpect(jsonPath("$.message").value(ACCESS_DENIED_MSG));
+
+        mockMvc.perform(get("/api/orders")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status").value(403))
+                .andExpect(jsonPath("$.message").value(ACCESS_DENIED_MSG));
+
+        mockMvc.perform(get("/api/addresses")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status").value(403))
+                .andExpect(jsonPath("$.message").value(ACCESS_DENIED_MSG));
+    }
+
+    @Test
+    void shouldRestrictAdminRoutesToAdminRoleOnly() throws Exception {
+        mockMvc.perform(get("/api/admin/users"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401))
+                .andExpect(jsonPath("$.message").value(AUTH_REQUIRED_MSG));
+
+        mockMvc.perform(get("/api/admin/users")
+                        .header("Authorization", "Bearer " + clientToken))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status").value(403))
+                .andExpect(jsonPath("$.message").value(ACCESS_DENIED_MSG));
+
+        mockMvc.perform(get("/api/admin/reports/summary")
+                        .header("Authorization", "Bearer " + clientToken))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status").value(403))
+                .andExpect(jsonPath("$.message").value(ACCESS_DENIED_MSG));
+
+        mockMvc.perform(get("/api/admin/users")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.route").value("admin-users"));
+
+        mockMvc.perform(get("/api/admin/reports/summary")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.route").value("admin-reports-summary"));
+    }
+
+    @Test
+    void shouldInvalidateOldJwtWhenUserEmailChangesInPersistence() throws Exception {
+        when(userRepository.findByEmail("laura@example.com")).thenReturn(Optional.empty());
+
+        mockMvc.perform(get("/api/users/me")
+                        .header("Authorization", "Bearer " + clientToken))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401))
+                .andExpect(jsonPath("$.message").value(AUTH_REQUIRED_MSG));
+    }
+
+    @Test
+    void shouldEnforceOwnershipChecksViaCurrentUserProvider() throws Exception {
+        mockMvc.perform(get("/api/orders/owner-check/10")
+                        .header("Authorization", "Bearer " + clientToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.ownerId").value(10));
+
+        mockMvc.perform(get("/api/orders/owner-check/20")
+                        .header("Authorization", "Bearer " + clientToken))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status").value(403))
+                .andExpect(jsonPath("$.message").value(ACCESS_DENIED_MSG));
+
+        mockMvc.perform(get("/api/test/owner-or-admin/10")
+                        .header("Authorization", "Bearer " + clientToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.ownerId").value(10));
+
+        mockMvc.perform(get("/api/test/owner-or-admin/20")
+                        .header("Authorization", "Bearer " + clientToken))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status").value(403))
+                .andExpect(jsonPath("$.message").value(ACCESS_DENIED_MSG));
+
+        mockMvc.perform(get("/api/test/owner-or-admin/20")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.ownerId").value(20));
+    }
+
+    @Test
+    void shouldRejectSignedJwtWithoutExpirationClaimOnProtectedRoutes() throws Exception {
+        String tokenWithoutExp = buildTokenWithoutExpiration("laura@example.com", 10L, Role.CLIENT.name());
+
+        mockMvc.perform(get("/api/users/me")
+                        .header("Authorization", "Bearer " + tokenWithoutExp))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401))
+                .andExpect(jsonPath("$.message").value(AUTH_REQUIRED_MSG));
+
+        mockMvc.perform(get("/api/cart")
+                        .header("Authorization", "Bearer " + tokenWithoutExp))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401))
+                .andExpect(jsonPath("$.message").value(AUTH_REQUIRED_MSG));
+    }
+
+    @Test
+    void shouldAuthenticateSameJwtWithCaseInsensitiveBearerPrefix() throws Exception {
+        mockMvc.perform(get("/api/users/me")
+                        .header("Authorization", "Bearer " + clientToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.userId").value(10))
+                .andExpect(jsonPath("$.role").value("CLIENT"));
+
+        mockMvc.perform(get("/api/users/me")
+                        .header("Authorization", "bearer " + clientToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.userId").value(10))
+                .andExpect(jsonPath("$.role").value("CLIENT"));
+    }
+
+    private String buildExpiredToken(String email, Long userId, String role) {
+        SecretKey key = Keys.hmacShaKeyFor(jwtSecret.getBytes(StandardCharsets.UTF_8));
+        return Jwts.builder()
+                .subject(email)
+                .claim("userId", userId)
+                .claim("role", role)
+                .issuedAt(new Date(System.currentTimeMillis() - 120_000L))
+                .expiration(new Date(System.currentTimeMillis() - 60_000L))
+                .signWith(key, Jwts.SIG.HS256)
+                .compact();
+    }
+
+    private String buildTokenWithoutExpiration(String email, Long userId, String role) {
+        SecretKey key = Keys.hmacShaKeyFor(jwtSecret.getBytes(StandardCharsets.UTF_8));
+        return Jwts.builder()
+                .subject(email)
+                .claim("userId", userId)
+                .claim("role", role)
+                .issuedAt(new Date())
+                .signWith(key, Jwts.SIG.HS256)
+                .compact();
+    }
+
+    private User buildUser(Long id, String email, Role role) {
+        User user = new User();
+        ReflectionTestUtils.setField(user, "id", id);
+        user.setFirstName("Test");
+        user.setLastName("User");
+        user.setEmail(email);
+        user.setPassword("$2a$10$encodedPasswordHash");
+        user.setPhone("3001234567");
+        user.setRole(role);
+        return user;
+    }
+
+    @TestConfiguration
+    static class TestSecurityEndpointsConfig {
+
+        @Bean
+        TestSecurityProbeController testSecurityProbeController(CurrentUserProvider currentUserProvider) {
+            return new TestSecurityProbeController(currentUserProvider);
+        }
+    }
+
+    @RestController
+    static class TestSecurityProbeController {
+
+        private final CurrentUserProvider currentUserProvider;
+
+        TestSecurityProbeController(CurrentUserProvider currentUserProvider) {
+            this.currentUserProvider = currentUserProvider;
+        }
+
+        @GetMapping("/api/categories")
+        Map<String, Object> publicCategories() {
+            return Map.of("route", "public-categories");
+        }
+
+        @PostMapping("/api/categories")
+        Map<String, Object> postCategories() {
+            return Map.of("route", "post-categories");
+        }
+
+        @GetMapping("/api/products")
+        Map<String, Object> publicProducts() {
+            return Map.of("route", "public-products");
+        }
+
+        @GetMapping("/api/products/{id}")
+        Map<String, Object> publicProductById(@PathVariable Long id) {
+            return Map.of("route", "public-product-" + id);
+        }
+
+        @GetMapping("/api/products/{id}/extra")
+        Map<String, Object> nonPublicProductExtra(@PathVariable Long id) {
+            return Map.of("route", "non-public-product-extra-" + id);
+        }
+
+        @GetMapping("/api/users/me")
+        Map<String, Object> getMe() {
+            AuthenticatedUser user = currentUserProvider.getCurrentUser();
+            return Map.of("userId", user.getId(), "role", user.getRole().name());
+        }
+
+        @PutMapping("/api/users/me")
+        Map<String, Object> updateMe() {
+            AuthenticatedUser user = currentUserProvider.getCurrentUser();
+            return Map.of("userId", user.getId(), "role", user.getRole().name());
+        }
+
+        @GetMapping("/api/cart")
+        Map<String, Object> clientCart() {
+            return Map.of("route", "client-cart");
+        }
+
+        @GetMapping("/api/orders")
+        Map<String, Object> clientOrders() {
+            return Map.of("route", "client-orders");
+        }
+
+        @PostMapping("/api/orders/{orderId}/payments")
+        Map<String, Object> clientOrderPayments(@PathVariable Long orderId) {
+            return Map.of("route", "client-order-payments-" + orderId);
+        }
+
+        @GetMapping("/api/orders/owner-check/{ownerId}")
+        Map<String, Object> checkOwner(@PathVariable Long ownerId) {
+            currentUserProvider.assertOwner(ownerId);
+            return Map.of("ownerId", ownerId);
+        }
+
+        @GetMapping("/api/addresses")
+        Map<String, Object> clientAddresses() {
+            return Map.of("route", "client-addresses");
+        }
+
+        @GetMapping("/api/admin/users")
+        Map<String, Object> adminUsers() {
+            return Map.of("route", "admin-users");
+        }
+
+        @GetMapping("/api/admin/reports/summary")
+        Map<String, Object> adminReportsSummary() {
+            return Map.of("route", "admin-reports-summary");
+        }
+
+        @GetMapping("/api/test/owner-or-admin/{ownerId}")
+        Map<String, Object> checkOwnerOrAdmin(@PathVariable Long ownerId) {
+            currentUserProvider.assertOwnerOrAdmin(ownerId);
+            return Map.of("ownerId", ownerId);
+        }
+    }
+}
