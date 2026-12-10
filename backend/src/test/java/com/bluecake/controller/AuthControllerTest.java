@@ -9,6 +9,9 @@ import com.bluecake.enums.Role;
 import com.bluecake.exception.BadRequestException;
 import com.bluecake.exception.ConflictException;
 import com.bluecake.exception.GlobalExceptionHandler;
+import com.bluecake.security.CustomUserDetailsService;
+import com.bluecake.security.JwtAuthenticationFilter;
+import com.bluecake.security.JwtService;
 import com.bluecake.security.RestAccessDeniedHandler;
 import com.bluecake.security.RestAuthenticationEntryPoint;
 import com.bluecake.service.AuthService;
@@ -33,6 +36,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @WebMvcTest(AuthController.class)
 @Import({
         SecurityConfig.class,
+        JwtAuthenticationFilter.class,
         RestAuthenticationEntryPoint.class,
         RestAccessDeniedHandler.class,
         GlobalExceptionHandler.class
@@ -47,6 +51,12 @@ class AuthControllerTest {
 
     @MockitoBean
     private AuthService authService;
+
+    @MockitoBean
+    private JwtService jwtService;
+
+    @MockitoBean
+    private CustomUserDetailsService customUserDetailsService;
 
     @Test
     void shouldRegisterCustomerWithoutAuthenticationAndReturn201WithoutPassword() throws Exception {
