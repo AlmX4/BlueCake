@@ -3,8 +3,15 @@ import { renderStoreFooter, renderStoreHeader } from "../common/layout.js";
 import { appPath, isValidEmail, isValidPassword } from "../common/utils.js";
 
 const MAX_NAME_LENGTH = 60;
+const MAX_EMAIL_LENGTH = 150;
 const MAX_PHONE_LENGTH = 20;
+const MIN_PHONE_DIGITS = 7;
 const MIN_PASSWORD_LENGTH = 8;
+const NAME_ALLOWED_PATTERN = /^[\p{L}\s'-]+$/u;
+const HAS_LETTER_PATTERN = /\p{L}/u;
+const HAS_DIGIT_PATTERN = /\d/u;
+const HAS_WHITESPACE_PATTERN = /\s/u;
+const PHONE_ALLOWED_PATTERN = /^[0-9+\-\s]+$/u;
 const REDIRECT_DELAY_MS = 1500;
 const SUBMIT_LABEL = "Crear cuenta";
 const SUBMITTING_LABEL = "Registrando...";
@@ -82,6 +89,76 @@ function handleSubmitError(error) {
     showMessage("No se pudo completar el registro. Inténtalo más tarde.", "error");
 }
 
+function validateName(value, label, emptyMessage) {
+    if (!value) {
+        return emptyMessage;
+    }
+    if (value.length > MAX_NAME_LENGTH) {
+        return `Los ${label} no deben superar los ${MAX_NAME_LENGTH} caracteres.`;
+    }
+    if (HAS_DIGIT_PATTERN.test(value)) {
+        return `Los ${label} no pueden contener números.`;
+    }
+    if (!NAME_ALLOWED_PATTERN.test(value) || !HAS_LETTER_PATTERN.test(value)) {
+        return `Los ${label} solo pueden contener letras, espacios, guiones o apóstrofes.`;
+    }
+    return null;
+}
+
+function validateEmail(value) {
+    if (!value) {
+        return "Ingresa tu correo electrónico.";
+    }
+    if (value.length > MAX_EMAIL_LENGTH) {
+        return `El correo electrónico no debe superar los ${MAX_EMAIL_LENGTH} caracteres.`;
+    }
+    if (HAS_WHITESPACE_PATTERN.test(value)) {
+        return "El correo electrónico no debe contener espacios.";
+    }
+
+    const atParts = value.split("@");
+    if (atParts.length === 1) {
+        return "El correo electrónico debe incluir el símbolo @.";
+    }
+    if (atParts.length > 2) {
+        return "El correo electrónico solo puede incluir un símbolo @.";
+    }
+
+    const [localPart, domain] = atParts;
+    if (!localPart) {
+        return "El correo electrónico debe incluir un nombre antes de @.";
+    }
+    if (!domain) {
+        return "El correo electrónico debe incluir un dominio después de @.";
+    }
+    if (!domain.includes(".") || domain.startsWith(".") || domain.endsWith(".") || domain.includes("..")) {
+        return "El correo electrónico debe incluir un punto (.) válido en el dominio, por ejemplo usuario@dominio.com.";
+    }
+    if (!isValidEmail(value)) {
+        return "El formato del correo electrónico no es válido.";
+    }
+    return null;
+}
+
+function validatePhone(value) {
+    if (!value) {
+        return "Ingresa tu teléfono.";
+    }
+    if (value.length > MAX_PHONE_LENGTH) {
+        return `El teléfono no debe superar los ${MAX_PHONE_LENGTH} caracteres.`;
+    }
+    if (HAS_LETTER_PATTERN.test(value)) {
+        return "El teléfono no puede contener letras.";
+    }
+    if (!PHONE_ALLOWED_PATTERN.test(value)) {
+        return "El teléfono solo puede contener números, espacios, + o -.";
+    }
+    if ((value.match(/\d/gu)?.length ?? 0) < MIN_PHONE_DIGITS) {
+        return `El teléfono debe contener al menos ${MIN_PHONE_DIGITS} dígitos.`;
+    }
+    return null;
+}
+
 function validateForm() {
     const firstName = fields.firstName.value.trim();
     const lastName = fields.lastName.value.trim();
@@ -90,27 +167,36 @@ function validateForm() {
     const password = fields.password.value;
     const confirmPassword = fields.confirmPassword.value;
 
-    if (!firstName || firstName.length > MAX_NAME_LENGTH) {
-        markInvalid(fields.firstName, "Ingresa tus nombres (máximo 60 caracteres).");
+    const firstNameError = validateName(firstName, "nombres", "Ingresa tus nombres.");
+    if (firstNameError) {
+        markInvalid(fields.firstName, firstNameError);
         return null;
     }
 
-    if (!lastName || lastName.length > MAX_NAME_LENGTH) {
-        markInvalid(fields.lastName, "Ingresa tus apellidos (máximo 60 caracteres).");
+    const lastNameError = validateName(lastName, "apellidos", "Ingresa tus apellidos.");
+    if (lastNameError) {
+        markInvalid(fields.lastName, lastNameError);
         return null;
     }
 
-    if (!isValidEmail(email)) {
-        markInvalid(fields.email, "Ingresa un correo electrónico válido (máximo 150 caracteres).");
+    const emailError = validateEmail(email);
+    if (emailError) {
+        markInvalid(fields.email, emailError);
         return null;
     }
 
-    if (!phone || phone.length > MAX_PHONE_LENGTH) {
-        markInvalid(fields.phone, "Ingresa un teléfono válido (máximo 20 caracteres).");
+    const phoneError = validatePhone(phone);
+    if (phoneError) {
+        markInvalid(fields.phone, phoneError);
         return null;
     }
 
-    if (!password.trim() || [...password].length < MIN_PASSWORD_LENGTH) {
+    if (!password.trim()) {
+        markInvalid(fields.password, "Ingresa una contraseña.");
+        return null;
+    }
+
+    if ([...password].length < MIN_PASSWORD_LENGTH) {
         markInvalid(fields.password, "La contraseña debe tener mínimo 8 caracteres.");
         return null;
     }
