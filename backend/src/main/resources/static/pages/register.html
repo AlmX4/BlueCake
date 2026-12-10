@@ -18,7 +18,9 @@
 
             <p id="register-message" class="message" role="alert" aria-live="polite" hidden></p>
 
-            <form id="register-form" novalidate>
+            <noscript><p class="message message--error">Activa JavaScript para crear una cuenta en BlueCake.</p></noscript>
+
+            <form id="register-form" method="post" novalidate>
                 <div class="form-field">
                     <label for="firstName">Nombres</label>
                     <input
@@ -90,7 +92,7 @@
                 </div>
 
                 <div class="form-actions">
-                    <button id="register-submit" class="button" type="submit">Crear cuenta</button>
+                    <button id="register-submit" class="button" type="submit" disabled>Crear cuenta</button>
                 </div>
             </form>
 

@@ -19,7 +19,9 @@
             <p id="session-banner" class="message" role="status" aria-live="polite" hidden></p>
             <p id="login-message" class="message" role="alert" aria-live="polite" hidden></p>
 
-            <form id="login-form" novalidate>
+            <noscript><p class="message message--error">Activa JavaScript para iniciar sesión en BlueCake.</p></noscript>
+
+            <form id="login-form" method="post" novalidate>
                 <div class="form-field">
                     <label for="email">Correo electrónico</label>
                     <input
@@ -43,7 +45,7 @@
                 </div>
 
                 <div class="form-actions">
-                    <button id="login-submit" class="button" type="submit">Iniciar sesión</button>
+                    <button id="login-submit" class="button" type="submit" disabled>Iniciar sesión</button>
                 </div>
             </form>
 
