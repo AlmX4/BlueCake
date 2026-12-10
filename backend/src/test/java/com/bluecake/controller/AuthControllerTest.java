@@ -1,6 +1,8 @@
 package com.bluecake.controller;
 
 import com.bluecake.config.SecurityConfig;
+import com.bluecake.dto.auth.LoginRequestDTO;
+import com.bluecake.dto.auth.LoginResponseDTO;
 import com.bluecake.dto.auth.RegisterRequestDTO;
 import com.bluecake.dto.user.UserResponseDTO;
 import com.bluecake.enums.Role;
@@ -16,6 +18,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -132,6 +135,114 @@ class AuthControllerTest {
                 .andExpect(jsonPath("$.message").value("Malformed or invalid request body"));
 
         verify(authService, never()).register(any(RegisterRequestDTO.class));
+    }
+
+    @Test
+    void shouldLoginWithoutAuthenticationAndReturn200WithTokenAndPublicUser() throws Exception {
+        LoginRequestDTO request = buildValidLoginRequest();
+        UserResponseDTO user = new UserResponseDTO(
+                1L,
+                "Laura",
+                "Torres",
+                "laura@example.com",
+                "3001234567",
+                Role.CLIENT
+        );
+        LoginResponseDTO response = new LoginResponseDTO("signed.jwt.token", user);
+
+        when(authService.login(any(LoginRequestDTO.class))).thenReturn(response);
+
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.token").value("signed.jwt.token"))
+                .andExpect(jsonPath("$.user.id").value(1))
+                .andExpect(jsonPath("$.user.firstName").value("Laura"))
+                .andExpect(jsonPath("$.user.lastName").value("Torres"))
+                .andExpect(jsonPath("$.user.email").value("laura@example.com"))
+                .andExpect(jsonPath("$.user.phone").value("3001234567"))
+                .andExpect(jsonPath("$.user.role").value("CLIENT"))
+                .andExpect(jsonPath("$.user.password").doesNotExist())
+                .andExpect(jsonPath("$.password").doesNotExist());
+    }
+
+    @Test
+    void shouldAcceptAdminBluecakeLocalEmailOnLogin() throws Exception {
+        LoginRequestDTO request = new LoginRequestDTO();
+        request.setEmail("admin@bluecake.local");
+        request.setPassword("Admin1234");
+
+        UserResponseDTO admin = new UserResponseDTO(
+                1L,
+                "Admin",
+                "BlueCake",
+                "admin@bluecake.local",
+                "3000000000",
+                Role.ADMIN
+        );
+        LoginResponseDTO response = new LoginResponseDTO("admin.jwt.token", admin);
+
+        when(authService.login(any(LoginRequestDTO.class))).thenReturn(response);
+
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.token").value("admin.jwt.token"))
+                .andExpect(jsonPath("$.user.email").value("admin@bluecake.local"))
+                .andExpect(jsonPath("$.user.role").value("ADMIN"))
+                .andExpect(jsonPath("$.user.password").doesNotExist());
+    }
+
+    @Test
+    void shouldReturn400WhenLoginBeanValidationFails() throws Exception {
+        LoginRequestDTO invalidRequest = new LoginRequestDTO();
+        invalidRequest.setEmail("not-an-email");
+        invalidRequest.setPassword("");
+
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(invalidRequest)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.message").isNotEmpty());
+
+        verify(authService, never()).login(any(LoginRequestDTO.class));
+    }
+
+    @Test
+    void shouldReturn400WhenLoginRequestBodyIsMalformed() throws Exception {
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{invalid"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.message").value("Malformed or invalid request body"));
+
+        verify(authService, never()).login(any(LoginRequestDTO.class));
+    }
+
+    @Test
+    void shouldReturn401ErrorResponseWhenLoginCredentialsAreInvalid() throws Exception {
+        LoginRequestDTO request = buildValidLoginRequest();
+
+        when(authService.login(any(LoginRequestDTO.class)))
+                .thenThrow(new BadCredentialsException("Invalid email or password"));
+
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401))
+                .andExpect(jsonPath("$.message").value("Invalid email or password"));
+    }
+
+    private LoginRequestDTO buildValidLoginRequest() {
+        LoginRequestDTO dto = new LoginRequestDTO();
+        dto.setEmail("laura@example.com");
+        dto.setPassword("Ejemplo123");
+        return dto;
     }
 
     private RegisterRequestDTO buildValidRequest() {

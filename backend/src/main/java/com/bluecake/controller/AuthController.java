@@ -1,5 +1,7 @@
 package com.bluecake.controller;
 
+import com.bluecake.dto.auth.LoginRequestDTO;
+import com.bluecake.dto.auth.LoginResponseDTO;
 import com.bluecake.dto.auth.RegisterRequestDTO;
 import com.bluecake.dto.common.ErrorResponseDTO;
 import com.bluecake.dto.user.UserResponseDTO;
@@ -68,5 +70,41 @@ public class AuthController {
     public ResponseEntity<UserResponseDTO> register(@Valid @RequestBody RegisterRequestDTO request) {
         UserResponseDTO createdUser = authService.register(request);
         return ResponseEntity.status(HttpStatus.CREATED).body(createdUser);
+    }
+
+    @PostMapping("/login")
+    @SecurityRequirements
+    @Operation(
+            summary = "Authenticate user and obtain JWT",
+            description = "Validates email and password credentials and returns a signed JWT along with public user details."
+    )
+    @ApiResponses(value = {
+            @ApiResponse(
+                    responseCode = "200",
+                    description = "Authentication succeeded",
+                    content = @Content(
+                            mediaType = "application/json",
+                            schema = @Schema(implementation = LoginResponseDTO.class)
+                    )
+            ),
+            @ApiResponse(
+                    responseCode = "400",
+                    description = "Invalid login payload",
+                    content = @Content(
+                            mediaType = "application/json",
+                            schema = @Schema(implementation = ErrorResponseDTO.class)
+                    )
+            ),
+            @ApiResponse(
+                    responseCode = "401",
+                    description = "Invalid email or password",
+                    content = @Content(
+                            mediaType = "application/json",
+                            schema = @Schema(implementation = ErrorResponseDTO.class)
+                    )
+            )
+    })
+    public ResponseEntity<LoginResponseDTO> login(@Valid @RequestBody LoginRequestDTO request) {
+        return ResponseEntity.ok(authService.login(request));
     }
 }
