@@ -1,0 +1,183 @@
+package com.bluecake.service;
+
+import com.bluecake.dto.inventory.IngredientMovementRequestDTO;
+import com.bluecake.dto.inventory.IngredientMovementResponseDTO;
+import com.bluecake.entity.Ingredient;
+import com.bluecake.entity.IngredientMovement;
+import com.bluecake.enums.IngredientMovementReason;
+import com.bluecake.enums.MovementType;
+import com.bluecake.enums.UnitOfMeasure;
+import com.bluecake.exception.BadRequestException;
+import com.bluecake.exception.ConflictException;
+import com.bluecake.exception.ResourceNotFoundException;
+import com.bluecake.repository.IngredientMovementRepository;
+import com.bluecake.repository.IngredientRepository;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+
+/**
+ * Business service for inventory movements: validates manual movements, updates ingredient
+ * stock atomically and persists the immutable movement history.
+ */
+@Service
+public class InventoryService {
+
+    private static final int QUANTITY_SCALE = 3;
+    private static final int DESCRIPTION_MAX_LENGTH = 255;
+    private static final RoundingMode ROUNDING_MODE = RoundingMode.HALF_UP;
+    private static final ZoneId BOGOTA_ZONE = ZoneId.of("America/Bogota");
+
+    private final IngredientRepository ingredientRepository;
+    private final IngredientMovementRepository ingredientMovementRepository;
+
+    public InventoryService(
+            IngredientRepository ingredientRepository,
+            IngredientMovementRepository ingredientMovementRepository) {
+        this.ingredientRepository = ingredientRepository;
+        this.ingredientMovementRepository = ingredientMovementRepository;
+    }
+
+    /**
+     * Registers an immutable manual movement and updates the ingredient stock in the same
+     * transaction. The ingredient row is locked to serialize concurrent movements (RN-082).
+     */
+    @Transactional
+    public IngredientMovementResponseDTO registerManualMovement(IngredientMovementRequestDTO request) {
+        if (request == null) {
+            throw new BadRequestException("Movement request is required");
+        }
+
+        validateManualReason(request.getType(), request.getReason());
+        BigDecimal quantity = normalizeQuantity(request.getQuantity());
+        String description = normalizeDescription(request.getDescription());
+
+        Long ingredientId = request.getIngredientId();
+        if (ingredientId == null || ingredientId <= 0) {
+            throw new BadRequestException("Ingredient id is required and must be positive");
+        }
+
+        Ingredient ingredient = ingredientRepository.findByIdForUpdate(ingredientId)
+                .orElseThrow(() -> new ResourceNotFoundException("Ingredient not found"));
+
+        if (ingredient.getUnitOfMeasure() == UnitOfMeasure.UNIT && !isWholeQuantity(quantity)) {
+            throw new BadRequestException(
+                    "Quantity must be a whole number for ingredients measured in units");
+        }
+
+        BigDecimal currentStock = normalizeStock(ingredient.getStock());
+        BigDecimal newStock = request.getType() == MovementType.IN
+                ? currentStock.add(quantity)
+                : currentStock.subtract(quantity);
+
+        if (newStock.signum() < 0) {
+            throw new ConflictException("Insufficient stock for the requested outbound movement");
+        }
+
+        newStock = newStock.setScale(QUANTITY_SCALE, ROUNDING_MODE);
+        double newStockValue = newStock.doubleValue();
+        if (!Double.isFinite(newStockValue)) {
+            throw new BadRequestException("Resulting stock is outside the supported range");
+        }
+        ingredient.setStock(newStockValue);
+
+        IngredientMovement movement = new IngredientMovement(
+                ingredient,
+                null,
+                request.getType(),
+                request.getReason(),
+                quantity.doubleValue(),
+                description,
+                LocalDateTime.now(BOGOTA_ZONE));
+
+        return toResponse(ingredientMovementRepository.save(movement));
+    }
+
+    private void validateManualReason(MovementType type, IngredientMovementReason reason) {
+        if (type == null || reason == null) {
+            throw new BadRequestException("Movement type and reason are required");
+        }
+
+        if (reason == IngredientMovementReason.ORDER_CONFIRMATION
+                || reason == IngredientMovementReason.ORDER_CANCELLATION) {
+            throw new BadRequestException(
+                    "Order movements are automatic and cannot be registered manually");
+        }
+
+        boolean allowed = switch (type) {
+            case IN -> reason == IngredientMovementReason.RESTOCK
+                    || reason == IngredientMovementReason.ADJUSTMENT;
+            case OUT -> reason == IngredientMovementReason.ADJUSTMENT
+                    || reason == IngredientMovementReason.WASTE;
+        };
+
+        if (!allowed) {
+            throw new BadRequestException(
+                    "Movement type and reason combination is not allowed for manual movements");
+        }
+    }
+
+    private BigDecimal normalizeQuantity(Double value) {
+        if (value == null) {
+            throw new BadRequestException("Quantity is required");
+        }
+        if (!Double.isFinite(value) || value <= 0.0) {
+            throw new BadRequestException("Quantity must be a finite positive number");
+        }
+
+        BigDecimal decimal = BigDecimal.valueOf(value);
+        if (decimal.stripTrailingZeros().scale() > QUANTITY_SCALE) {
+            throw new BadRequestException("Quantity must not have more than 3 decimal places");
+        }
+
+        BigDecimal normalized = decimal.setScale(QUANTITY_SCALE, ROUNDING_MODE);
+        if (normalized.signum() <= 0) {
+            throw new BadRequestException("Quantity must be greater than zero");
+        }
+        return normalized;
+    }
+
+    private BigDecimal normalizeStock(Double stock) {
+        if (stock == null || !Double.isFinite(stock)) {
+            return BigDecimal.ZERO.setScale(QUANTITY_SCALE, ROUNDING_MODE);
+        }
+        return BigDecimal.valueOf(stock).setScale(QUANTITY_SCALE, ROUNDING_MODE);
+    }
+
+    private boolean isWholeQuantity(BigDecimal quantity) {
+        return quantity.stripTrailingZeros().scale() <= 0;
+    }
+
+    private String normalizeDescription(String description) {
+        if (description == null || description.isBlank()) {
+            throw new BadRequestException("Description is required");
+        }
+
+        String normalized = description.trim();
+        if (normalized.length() > DESCRIPTION_MAX_LENGTH) {
+            throw new BadRequestException("Description must not exceed 255 characters");
+        }
+        return normalized;
+    }
+
+    private IngredientMovementResponseDTO toResponse(IngredientMovement movement) {
+        Ingredient ingredient = movement.getIngredient();
+        Long orderId = movement.getOrder() == null ? null : movement.getOrder().getId();
+
+        return new IngredientMovementResponseDTO(
+                movement.getId(),
+                ingredient.getId(),
+                ingredient.getName(),
+                ingredient.getUnitOfMeasure(),
+                orderId,
+                movement.getType(),
+                movement.getReason(),
+                movement.getQuantity(),
+                movement.getDescription(),
+                movement.getCreatedAt());
+    }
+}

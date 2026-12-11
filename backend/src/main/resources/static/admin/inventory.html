@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Inventario | BlueCake Admin</title>
+    <link rel="stylesheet" href="../css/base.css">
+    <link rel="stylesheet" href="../css/components.css">
+    <link rel="stylesheet" href="../css/admin.css">
+</head>
+<body>
+    <header id="admin-header"></header>
+
+    <div class="admin-shell">
+        <aside id="admin-sidebar"></aside>
+
+        <main class="admin-main">
+            <h1>Inventario de ingredientes</h1>
+            <p id="access-message" class="message message--error" role="alert" hidden></p>
+
+            <div id="inventory-content" class="admin-grid" hidden>
+                <section class="card" aria-labelledby="movement-title">
+                    <h2 id="movement-title">Registrar movimiento manual</h2>
+                    <p>
+                        Las entradas y salidas actualizan el stock y quedan registradas en el historial.
+                        Los movimientos no se pueden editar ni eliminar.
+                    </p>
+                    <p id="form-message" class="message" role="alert" aria-live="polite" hidden></p>
+
+                    <form id="movement-form" novalidate>
+                        <div class="form-field">
+                            <label for="movement-ingredient">Ingrediente *</label>
+                            <select id="movement-ingredient" name="ingredientId" required>
+                                <option value="">Selecciona un ingrediente</option>
+                            </select>
+                            <small id="ingredient-hint">Stock actual del ingrediente seleccionado.</small>
+                        </div>
+
+                        <div class="form-field">
+                            <label for="movement-type">Tipo de movimiento *</label>
+                            <select id="movement-type" name="type" required>
+                                <option value="IN">Entrada</option>
+                                <option value="OUT">Salida</option>
+                            </select>
+                        </div>
+
+                        <div class="form-field">
+                            <label for="movement-reason">Motivo *</label>
+                            <select id="movement-reason" name="reason" required></select>
+                        </div>
+
+                        <div class="form-field">
+                            <label for="movement-quantity">Cantidad *</label>
+                            <input
+                                id="movement-quantity"
+                                name="quantity"
+                                type="text"
+                                inputmode="decimal"
+                                autocomplete="off"
+                                required
+                            >
+                            <small id="quantity-hint">Selecciona un ingrediente para validar la cantidad.</small>
+                        </div>
+
+                        <div class="form-field">
+                            <label for="movement-description">Descripción *</label>
+                            <textarea
+                                id="movement-description"
+                                name="description"
+                                rows="3"
+                                maxlength="255"
+                                required
+                            ></textarea>
+                            <small>Obligatoria, máximo 255 caracteres.</small>
+                        </div>
+
+                        <div class="form-actions">
+                            <button id="submit-button" class="button" type="submit">Registrar movimiento</button>
+                        </div>
+                    </form>
+                </section>
+
+                <section class="card" aria-labelledby="stock-title">
+                    <h2 id="stock-title">Existencias actuales</h2>
+                    <p id="list-message" class="message" role="status" aria-live="polite" hidden></p>
+
+                    <div class="table-scroll">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Ingrediente</th>
+                                    <th scope="col">Unidad</th>
+                                    <th scope="col">Stock actual</th>
+                                    <th scope="col">Estado</th>
+                                    <th scope="col">Acciones</th>
+                                </tr>
+                            </thead>
+                            <tbody id="ingredients-body"></tbody>
+                        </table>
+                    </div>
+                </section>
+            </div>
+        </main>
+    </div>
+
+    <script type="module" src="../js/admin/inventory.js"></script>
+</body>
+</html>
