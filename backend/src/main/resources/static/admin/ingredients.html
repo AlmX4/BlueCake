@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ingredientes | BlueCake Admin</title>
+    <link rel="stylesheet" href="../css/base.css">
+    <link rel="stylesheet" href="../css/components.css">
+    <link rel="stylesheet" href="../css/admin.css">
+</head>
+<body>
+    <header id="admin-header"></header>
+
+    <div class="admin-shell">
+        <aside id="admin-sidebar"></aside>
+
+        <main class="admin-main">
+            <h1>Gestión de ingredientes</h1>
+            <p id="access-message" class="message message--error" role="alert" hidden></p>
+
+            <div id="ingredients-content" class="admin-grid" hidden>
+                <section class="card" aria-labelledby="form-title">
+                    <h2 id="form-title">Nuevo ingrediente</h2>
+                    <p>El stock inicial es 0 y solo se modifica mediante movimientos de inventario.</p>
+                    <p id="form-message" class="message" role="alert" aria-live="polite" hidden></p>
+
+                    <form id="ingredient-form" novalidate>
+                        <div class="form-field">
+                            <label for="ingredient-name">Nombre *</label>
+                            <input
+                                id="ingredient-name"
+                                name="name"
+                                type="text"
+                                maxlength="100"
+                                required
+                                autocomplete="off"
+                            >
+                        </div>
+
+                        <div class="form-field">
+                            <label for="ingredient-unit">Unidad de medida *</label>
+                            <select id="ingredient-unit" name="unitOfMeasure" required>
+                                <option value="">Selecciona una unidad</option>
+                                <option value="GRAM">Gramos (GRAM)</option>
+                                <option value="MILLILITER">Mililitros (MILLILITER)</option>
+                                <option value="UNIT">Unidades (UNIT)</option>
+                            </select>
+                        </div>
+
+                        <div class="form-actions">
+                            <button id="submit-button" class="button" type="submit">Crear ingrediente</button>
+                            <button id="cancel-edit" class="button button--secondary" type="button" hidden>Cancelar</button>
+                        </div>
+                    </form>
+                </section>
+
+                <section class="card" aria-labelledby="list-title">
+                    <h2 id="list-title">Ingredientes registrados</h2>
+                    <p id="list-message" class="message" role="status" aria-live="polite" hidden></p>
+
+                    <div class="table-scroll">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Nombre</th>
+                                    <th scope="col">Unidad</th>
+                                    <th scope="col">Stock</th>
+                                    <th scope="col">Estado</th>
+                                    <th scope="col">Acciones</th>
+                                </tr>
+                            </thead>
+                            <tbody id="ingredients-body"></tbody>
+                        </table>
+                    </div>
+                </section>
+            </div>
+        </main>
+    </div>
+
+    <script type="module" src="../js/admin/ingredients.js"></script>
+</body>
+</html>
