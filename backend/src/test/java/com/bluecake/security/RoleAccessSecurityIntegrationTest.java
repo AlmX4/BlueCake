@@ -1,8 +1,10 @@
 package com.bluecake.security;
 
+import com.bluecake.dto.category.CategoryResponseDTO;
 import com.bluecake.entity.User;
 import com.bluecake.enums.Role;
 import com.bluecake.repository.UserRepository;
+import com.bluecake.service.CategoryService;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 import org.junit.jupiter.api.BeforeEach;
@@ -26,6 +28,7 @@ import org.springframework.web.bind.annotation.RestController;
 import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
 import java.util.Date;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -56,6 +59,9 @@ class RoleAccessSecurityIntegrationTest {
     @MockitoBean
     private UserRepository userRepository;
 
+    @MockitoBean
+    private CategoryService categoryService;
+
     private User clientUser;
     private User adminUser;
     private String clientToken;
@@ -76,10 +82,11 @@ class RoleAccessSecurityIntegrationTest {
     @Test
     void shouldPermitPublicCatalogRoutesWithoutTokenAndEvenWithExpiredToken() throws Exception {
         String expiredToken = buildExpiredToken("laura@example.com", 10L, Role.CLIENT.name());
+        when(categoryService.list()).thenReturn(List.of(new CategoryResponseDTO(1L, "Tortas", null)));
 
         mockMvc.perform(get("/api/categories"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.route").value("public-categories"));
+                .andExpect(jsonPath("$[0].name").value("Tortas"));
 
         mockMvc.perform(get("/api/products"))
                 .andExpect(status().isOk())
@@ -336,11 +343,6 @@ class RoleAccessSecurityIntegrationTest {
 
         TestSecurityProbeController(CurrentUserProvider currentUserProvider) {
             this.currentUserProvider = currentUserProvider;
-        }
-
-        @GetMapping("/api/categories")
-        Map<String, Object> publicCategories() {
-            return Map.of("route", "public-categories");
         }
 
         @PostMapping("/api/categories")
