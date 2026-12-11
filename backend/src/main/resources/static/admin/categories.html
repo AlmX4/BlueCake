@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Categorías | BlueCake</title>
+    <link rel="stylesheet" href="../css/base.css">
+    <link rel="stylesheet" href="../css/components.css">
+    <link rel="stylesheet" href="../css/admin.css">
+</head>
+<body>
+    <header id="admin-header"></header>
+
+    <div class="admin-shell">
+        <aside id="admin-sidebar" class="admin-sidebar"></aside>
+        <main class="admin-main">
+            <h1>Categorías</h1>
+            <noscript><p>Activa JavaScript para gestionar las categorías.</p></noscript>
+            <p id="access-error" class="message message--error" hidden>
+                Esta página requiere una cuenta de administrador.
+                <a href="../pages/login.html">Ir a inicio de sesión</a>
+            </p>
+
+            <div id="category-management" hidden>
+                <p id="feedback" class="message" role="status" hidden></p>
+
+                <section class="card" aria-labelledby="form-heading">
+                    <h2 id="form-heading">Crear categoría</h2>
+                    <form id="category-form" method="post">
+                        <div class="form-field">
+                            <label for="category-name">Nombre (obligatorio)</label>
+                            <input id="category-name" name="name" type="text" maxlength="100" required>
+                        </div>
+                        <div class="form-field">
+                            <label for="category-description">Descripción</label>
+                            <textarea id="category-description" name="description" maxlength="255" rows="3"></textarea>
+                        </div>
+                        <button id="save-category" class="button" type="submit" disabled>Crear categoría</button>
+                        <button id="cancel-edit" class="button button--secondary" type="button" hidden>Cancelar edición</button>
+                    </form>
+                </section>
+
+                <section class="card" aria-labelledby="list-heading">
+                    <h2 id="list-heading">Categorías registradas</h2>
+                    <p id="list-status" role="status"></p>
+                    <div id="category-table" class="table-scroll" role="region"
+                         aria-labelledby="list-heading" tabindex="0" hidden>
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Nombre</th>
+                                    <th scope="col">Descripción</th>
+                                    <th scope="col">Acciones</th>
+                                </tr>
+                            </thead>
+                            <tbody id="category-rows"></tbody>
+                        </table>
+                    </div>
+                    <button id="reload-categories" class="button button--secondary" type="button">Recargar lista</button>
+                </section>
+            </div>
+        </main>
+    </div>
+
+    <script type="module" src="../js/admin/categories.js"></script>
+</body>
+</html>
