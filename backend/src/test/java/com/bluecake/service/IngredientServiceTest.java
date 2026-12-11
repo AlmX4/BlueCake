@@ -16,6 +16,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataIntegrityViolationException;
 
 import java.util.List;
 import java.util.Optional;
@@ -68,7 +69,7 @@ class IngredientServiceTest {
     void createShouldTrimNameForceZeroStockAndActiveTrue() {
         IngredientRequestDTO request = new IngredientRequestDTO("  Cacao en polvo  ", UnitOfMeasure.GRAM);
         when(ingredientRepository.existsByNameIgnoreCase("Cacao en polvo")).thenReturn(false);
-        when(ingredientRepository.save(any(Ingredient.class))).thenAnswer(invocation -> {
+        when(ingredientRepository.saveAndFlush(any(Ingredient.class))).thenAnswer(invocation -> {
             Ingredient saved = invocation.getArgument(0);
             return buildIngredient(10L, saved.getName(), saved.getUnitOfMeasure(), saved.getStock(), saved.getActive());
         });
@@ -76,7 +77,7 @@ class IngredientServiceTest {
         IngredientResponseDTO response = ingredientService.create(request);
 
         ArgumentCaptor<Ingredient> captor = ArgumentCaptor.forClass(Ingredient.class);
-        verify(ingredientRepository).save(captor.capture());
+        verify(ingredientRepository).saveAndFlush(captor.capture());
         assertEquals("Cacao en polvo", captor.getValue().getName());
         assertEquals(0.0, captor.getValue().getStock());
         assertTrue(captor.getValue().getActive());
@@ -90,24 +91,50 @@ class IngredientServiceTest {
 
         assertThrows(ConflictException.class,
                 () -> ingredientService.create(new IngredientRequestDTO("Harina", UnitOfMeasure.GRAM)));
-        verify(ingredientRepository, never()).save(any());
+        verify(ingredientRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void createShouldTranslateUniqueConstraintViolationToConflictException() {
+        when(ingredientRepository.existsByNameIgnoreCase("Harina")).thenReturn(false);
+        when(ingredientRepository.saveAndFlush(any(Ingredient.class)))
+                .thenThrow(new DataIntegrityViolationException("Duplicate entry"));
+
+        assertThrows(ConflictException.class,
+                () -> ingredientService.create(new IngredientRequestDTO("Harina", UnitOfMeasure.GRAM)));
     }
 
     @Test
     void updateShouldAllowChangingUnitWhenNoRecipesOrMovementsExist() {
-        Ingredient existing = buildIngredient(1L, "Leche", UnitOfMeasure.GRAM, 0.0, true);
-        when(ingredientRepository.findById(1L)).thenReturn(Optional.of(existing));
+        Ingredient existing = buildIngredient(1L, "Leche", UnitOfMeasure.GRAM, 5000.0, true);
+        Ingredient refreshed = buildIngredient(1L, "Leche entera", UnitOfMeasure.MILLILITER, 5001.0, true);
+        when(ingredientRepository.findById(1L)).thenReturn(Optional.of(existing), Optional.of(refreshed));
         when(ingredientRepository.existsByNameIgnoreCaseAndIdNot("Leche entera", 1L)).thenReturn(false);
         when(recipeDetailRepository.existsByIngredientId(1L)).thenReturn(false);
         when(ingredientMovementRepository.existsByIngredientId(1L)).thenReturn(false);
-        when(ingredientRepository.save(any(Ingredient.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(ingredientRepository.updateDetails(1L, "Leche entera", UnitOfMeasure.MILLILITER)).thenReturn(1);
 
         IngredientResponseDTO updated = ingredientService.update(
                 1L, new IngredientRequestDTO("  Leche entera ", UnitOfMeasure.MILLILITER));
 
+        verify(ingredientRepository).updateDetails(1L, "Leche entera", UnitOfMeasure.MILLILITER);
+        verify(ingredientRepository, never()).save(any());
+        verify(ingredientRepository, never()).saveAndFlush(any());
         assertEquals("Leche entera", updated.getName());
         assertEquals(UnitOfMeasure.MILLILITER, updated.getUnitOfMeasure());
-        assertEquals(0.0, updated.getStock());
+        assertEquals(5001.0, updated.getStock());
+    }
+
+    @Test
+    void updateShouldTranslateUniqueConstraintViolationToConflictException() {
+        Ingredient existing = buildIngredient(1L, "Leche", UnitOfMeasure.GRAM, 0.0, true);
+        when(ingredientRepository.findById(1L)).thenReturn(Optional.of(existing));
+        when(ingredientRepository.existsByNameIgnoreCaseAndIdNot("Azúcar", 1L)).thenReturn(false);
+        when(ingredientRepository.updateDetails(1L, "Azúcar", UnitOfMeasure.GRAM))
+                .thenThrow(new DataIntegrityViolationException("Duplicate entry"));
+
+        assertThrows(ConflictException.class,
+                () -> ingredientService.update(1L, new IngredientRequestDTO("Azúcar", UnitOfMeasure.GRAM)));
     }
 
     @Test
@@ -119,7 +146,7 @@ class IngredientServiceTest {
 
         assertThrows(ConflictException.class,
                 () -> ingredientService.update(1L, new IngredientRequestDTO("Huevo", UnitOfMeasure.GRAM)));
-        verify(ingredientRepository, never()).save(any());
+        verify(ingredientRepository, never()).updateDetails(any(), any(), any());
     }
 
     @Test
@@ -132,15 +159,16 @@ class IngredientServiceTest {
 
         assertThrows(ConflictException.class,
                 () -> ingredientService.update(1L, new IngredientRequestDTO("Azúcar", UnitOfMeasure.UNIT)));
-        verify(ingredientRepository, never()).save(any());
+        verify(ingredientRepository, never()).updateDetails(any(), any(), any());
     }
 
     @Test
     void updateShouldAllowNameEditWithoutChangingUnitEvenWithHistory() {
         Ingredient existing = buildIngredient(1L, "Azúcar", UnitOfMeasure.GRAM, 1000.0, true);
-        when(ingredientRepository.findById(1L)).thenReturn(Optional.of(existing));
+        Ingredient refreshed = buildIngredient(1L, "Azúcar blanca", UnitOfMeasure.GRAM, 1000.0, true);
+        when(ingredientRepository.findById(1L)).thenReturn(Optional.of(existing), Optional.of(refreshed));
         when(ingredientRepository.existsByNameIgnoreCaseAndIdNot("Azúcar blanca", 1L)).thenReturn(false);
-        when(ingredientRepository.save(any(Ingredient.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(ingredientRepository.updateDetails(1L, "Azúcar blanca", UnitOfMeasure.GRAM)).thenReturn(1);
 
         IngredientResponseDTO updated = ingredientService.update(
                 1L, new IngredientRequestDTO("Azúcar blanca", UnitOfMeasure.GRAM));
@@ -150,14 +178,19 @@ class IngredientServiceTest {
     }
 
     @Test
-    void updateStatusShouldToggleActiveState() {
-        Ingredient existing = buildIngredient(1L, "Harina", UnitOfMeasure.GRAM, 200.0, true);
-        when(ingredientRepository.findById(1L)).thenReturn(Optional.of(existing));
-        when(ingredientRepository.save(any(Ingredient.class))).thenAnswer(invocation -> invocation.getArgument(0));
+    void updateStatusShouldOnlyUpdateActivePreservingConcurrentStock() {
+        Ingredient existing = buildIngredient(1L, "Harina", UnitOfMeasure.GRAM, 5000.0, true);
+        Ingredient refreshed = buildIngredient(1L, "Harina", UnitOfMeasure.GRAM, 5001.0, false);
+        when(ingredientRepository.findById(1L)).thenReturn(Optional.of(existing), Optional.of(refreshed));
+        when(ingredientRepository.updateActiveStatus(1L, false)).thenReturn(1);
 
         IngredientResponseDTO updated = ingredientService.updateStatus(1L, new ActiveStatusRequestDTO(false));
 
+        verify(ingredientRepository).updateActiveStatus(1L, false);
+        verify(ingredientRepository, never()).save(any());
+        verify(ingredientRepository, never()).saveAndFlush(any());
         assertFalse(updated.getActive());
+        assertEquals(5001.0, updated.getStock());
     }
 
     private Ingredient buildIngredient(

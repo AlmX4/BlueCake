@@ -9,6 +9,7 @@ import com.bluecake.exception.ResourceNotFoundException;
 import com.bluecake.repository.IngredientMovementRepository;
 import com.bluecake.repository.IngredientRepository;
 import com.bluecake.repository.RecipeDetailRepository;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -59,7 +60,11 @@ public class IngredientService {
         ingredient.setStock(0.0);
         ingredient.setActive(true);
 
-        return toResponse(ingredientRepository.save(ingredient));
+        try {
+            return toResponse(ingredientRepository.saveAndFlush(ingredient));
+        } catch (DataIntegrityViolationException ex) {
+            throw new ConflictException("Ingredient name already exists", ex);
+        }
     }
 
     @Transactional
@@ -77,16 +82,20 @@ public class IngredientService {
                     "Cannot change unit of measure for an ingredient with recipes or movement history");
         }
 
-        ingredient.setName(normalizedName);
-        ingredient.setUnitOfMeasure(request.getUnitOfMeasure());
-        return toResponse(ingredientRepository.save(ingredient));
+        try {
+            ingredientRepository.updateDetails(id, normalizedName, request.getUnitOfMeasure());
+        } catch (DataIntegrityViolationException ex) {
+            throw new ConflictException("Ingredient name already exists", ex);
+        }
+
+        return toResponse(findByIdOrThrow(id));
     }
 
     @Transactional
     public IngredientResponseDTO updateStatus(Long id, ActiveStatusRequestDTO request) {
-        Ingredient ingredient = findByIdOrThrow(id);
-        ingredient.setActive(request.getActive());
-        return toResponse(ingredientRepository.save(ingredient));
+        findByIdOrThrow(id);
+        ingredientRepository.updateActiveStatus(id, request.getActive());
+        return toResponse(findByIdOrThrow(id));
     }
 
     private Ingredient findByIdOrThrow(Long id) {
