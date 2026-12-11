@@ -69,7 +69,8 @@ public class IngredientService {
 
     @Transactional
     public IngredientResponseDTO update(Long id, IngredientRequestDTO request) {
-        Ingredient ingredient = findByIdOrThrow(id);
+        Ingredient ingredient = ingredientRepository.findByIdForUpdate(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Ingredient not found"));
         String normalizedName = request.getName().trim();
 
         if (ingredientRepository.existsByNameIgnoreCaseAndIdNot(normalizedName, id)) {
@@ -83,7 +84,16 @@ public class IngredientService {
         }
 
         try {
-            ingredientRepository.updateDetails(id, normalizedName, request.getUnitOfMeasure());
+            if (unitChanged) {
+                int updated = ingredientRepository.updateDetailsIfNoHistory(
+                        id, normalizedName, request.getUnitOfMeasure());
+                if (updated == 0) {
+                    throw new ConflictException(
+                            "Cannot change unit of measure for an ingredient with recipes or movement history");
+                }
+            } else {
+                ingredientRepository.updateName(id, normalizedName);
+            }
         } catch (DataIntegrityViolationException ex) {
             throw new ConflictException("Ingredient name already exists", ex);
         }
