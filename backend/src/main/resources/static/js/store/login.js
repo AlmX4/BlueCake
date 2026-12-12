@@ -1,9 +1,10 @@
 import { ApiError, request } from "../common/api.js";
 import { getSession, postLoginPath, setSession } from "../common/auth.js";
 import { renderStoreFooter, renderStoreHeader } from "../common/layout.js";
-import { appPath, isValidEmail } from "../common/utils.js";
+import { appPath } from "../common/utils.js";
 
 const MAX_EMAIL_LENGTH = 150;
+const HAS_WHITESPACE_PATTERN = /\s/u;
 const SUBMIT_LABEL = "Iniciar sesión";
 const SUBMITTING_LABEL = "Iniciando sesión...";
 
@@ -77,10 +78,17 @@ function renderActiveSessionBanner() {
     sessionBanner.hidden = false;
 }
 
-function showRegistrationNoticeIfPresent() {
+function showLoginNoticeIfPresent() {
     const params = new URLSearchParams(window.location.search);
     if (params.get("registered") === "1") {
         showMessage("Cuenta creada correctamente. Ahora puedes iniciar sesión.", "success");
+        return;
+    }
+    if (params.get("emailChanged") === "1") {
+        showMessage(
+            "Tu correo electrónico fue actualizado. Inicia sesión nuevamente con tu nuevo correo.",
+            "success"
+        );
     }
 }
 
@@ -91,9 +99,20 @@ function validateEmail(value) {
     if (value.length > MAX_EMAIL_LENGTH) {
         return `El correo electrónico no debe superar los ${MAX_EMAIL_LENGTH} caracteres.`;
     }
-    if (!isValidEmail(value)) {
+    if (HAS_WHITESPACE_PATTERN.test(value)) {
+        return "El correo electrónico no debe contener espacios.";
+    }
+
+    const atParts = value.split("@");
+    if (atParts.length !== 2 || !atParts[0] || !atParts[1]) {
         return "Ingresa un correo electrónico válido.";
     }
+
+    const domain = atParts[1];
+    if (domain.startsWith(".") || domain.endsWith(".") || domain.includes("..")) {
+        return "Ingresa un correo electrónico válido.";
+    }
+
     return null;
 }
 
@@ -144,7 +163,7 @@ function handleSubmitError(error) {
 }
 
 renderActiveSessionBanner();
-showRegistrationNoticeIfPresent();
+showLoginNoticeIfPresent();
 
 form.addEventListener("input", (event) => {
     if (event.target instanceof HTMLInputElement && event.target.hasAttribute("aria-invalid")) {

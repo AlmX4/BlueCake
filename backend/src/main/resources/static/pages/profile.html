@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mi perfil | BlueCake</title>
+    <link rel="stylesheet" href="../css/base.css">
+    <link rel="stylesheet" href="../css/components.css">
+    <link rel="stylesheet" href="../css/store.css">
+</head>
+<body>
+    <header id="store-header"></header>
+
+    <main class="store-main">
+        <section class="card auth-card" aria-labelledby="profile-title">
+            <h1 id="profile-title">Mi perfil</h1>
+            <p class="auth-subtitle">Consulta y actualiza tus datos personales en BlueCake.</p>
+
+            <dl class="profile-meta">
+                <dt class="profile-meta__label">Tipo de cuenta</dt>
+                <dd id="profile-role" class="profile-meta__value">—</dd>
+            </dl>
+
+            <p id="profile-status" class="message" role="status" aria-live="polite" hidden></p>
+            <p id="profile-message" class="message" role="alert" aria-live="polite" hidden></p>
+
+            <noscript><p class="message message--error">Activa JavaScript para consultar y actualizar tu perfil en BlueCake.</p></noscript>
+
+            <form id="profile-form" method="post" novalidate>
+                <div class="form-field">
+                    <label for="firstName">Nombres</label>
+                    <input
+                        id="firstName"
+                        name="firstName"
+                        type="text"
+                        maxlength="60"
+                        required
+                        autocomplete="given-name"
+                    >
+                </div>
+
+                <div class="form-field">
+                    <label for="lastName">Apellidos</label>
+                    <input
+                        id="lastName"
+                        name="lastName"
+                        type="text"
+                        maxlength="60"
+                        required
+                        autocomplete="family-name"
+                    >
+                </div>
+
+                <div class="form-field">
+                    <label for="email">Correo electrónico</label>
+                    <input
+                        id="email"
+                        name="email"
+                        type="email"
+                        maxlength="150"
+                        required
+                        autocomplete="email"
+                        aria-describedby="email-hint"
+                    >
+                    <small id="email-hint" class="form-hint">Si cambias tu correo electrónico, deberás iniciar sesión nuevamente con el nuevo correo.</small>
+                </div>
+
+                <div class="form-field">
+                    <label for="phone">Teléfono</label>
+                    <input
+                        id="phone"
+                        name="phone"
+                        type="tel"
+                        maxlength="20"
+                        required
+                        autocomplete="tel"
+                    >
+                </div>
+
+                <div class="form-actions profile-actions">
+                    <button id="profile-submit" class="button" type="submit" disabled>Guardar cambios</button>
+                    <button id="profile-reload" class="button button--secondary" type="button" disabled>Restaurar datos</button>
+                </div>
+            </form>
+        </section>
+    </main>
+
+    <footer id="store-footer"></footer>
+
+    <script type="module" src="../js/store/profile.js"></script>
+</body>
+</html>
