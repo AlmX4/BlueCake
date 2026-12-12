@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Productos | BlueCake</title>
+    <link rel="stylesheet" href="../css/base.css">
+    <link rel="stylesheet" href="../css/components.css">
+    <link rel="stylesheet" href="../css/admin.css">
+</head>
+<body>
+    <header id="admin-header"></header>
+    <div class="admin-shell">
+        <aside id="admin-sidebar" class="admin-sidebar"></aside>
+        <main class="admin-main">
+            <h1>Productos</h1>
+            <noscript><p>Activa JavaScript para gestionar los productos.</p></noscript>
+            <p id="access-error" class="message message--error" hidden>
+                Esta página requiere una cuenta de administrador.
+                <a href="../pages/login.html">Ir a inicio de sesión</a>
+            </p>
+
+            <div id="product-management" hidden>
+                <p id="product-feedback" class="message" role="status" hidden></p>
+                <section class="card" aria-labelledby="product-form-title">
+                    <h2 id="product-form-title">Crear producto</h2>
+                    <p id="category-notice" hidden>
+                        Primero <a href="categories.html">crea una categoría</a> para poder guardar productos.
+                    </p>
+                    <form id="product-form" method="post">
+                        <fieldset id="product-fields" disabled>
+                            <div class="form-field">
+                                <label for="product-name">Nombre (obligatorio)</label>
+                                <input id="product-name" name="name" type="text" maxlength="120" required>
+                            </div>
+                            <div class="form-field">
+                                <label for="product-description">Descripción (obligatoria)</label>
+                                <textarea id="product-description" name="description" maxlength="1000" rows="3" required></textarea>
+                            </div>
+                            <div class="form-field">
+                                <label for="product-category">Categoría (obligatoria)</label>
+                                <select id="product-category" name="categoryId" required>
+                                    <option value="">Selecciona una categoría</option>
+                                </select>
+                            </div>
+                            <div class="form-field">
+                                <label for="product-image">URL de la imagen (obligatoria)</label>
+                                <input id="product-image" name="imageUrl" type="url" maxlength="2048" required
+                                       aria-describedby="product-image-hint">
+                                <small id="product-image-hint">Usa una dirección que empiece por http:// o https://.</small>
+                            </div>
+                            <button id="save-product" class="button" type="submit">Crear producto</button>
+                            <button id="cancel-edit" class="button button--secondary" type="button" hidden>Cancelar edición</button>
+                        </fieldset>
+                    </form>
+                </section>
+
+                <section class="card" aria-labelledby="product-list-title">
+                    <h2 id="product-list-title">Productos registrados</h2>
+                    <div class="form-field">
+                        <label for="product-search">Buscar por nombre</label>
+                        <input id="product-search" type="search" maxlength="120">
+                    </div>
+                    <p id="product-list-status" role="status"></p>
+                    <div id="product-table" class="table-scroll" role="region"
+                         aria-labelledby="product-list-title" tabindex="0" hidden>
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Nombre</th>
+                                    <th scope="col">Descripción</th>
+                                    <th scope="col">Categoría</th>
+                                    <th scope="col">Imagen</th>
+                                    <th scope="col">Estado</th>
+                                    <th scope="col">Acciones</th>
+                                </tr>
+                            </thead>
+                            <tbody id="product-rows"></tbody>
+                        </table>
+                    </div>
+                    <button id="reload-products" class="button button--secondary" type="button">Recargar lista</button>
+                </section>
+            </div>
+        </main>
+    </div>
+    <script type="module" src="../js/admin/products.js"></script>
+</body>
+</html>
