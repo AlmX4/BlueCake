@@ -1,6 +1,7 @@
 import { request } from "../common/api.js";
 import { requireRole } from "../common/auth.js";
 import { renderAdminLayout } from "../common/layout.js";
+import { appPath } from "../common/utils.js";
 
 const PRODUCTS_PATH = "/admin/products";
 const ADMIN_REQUEST = { authenticated: true };
@@ -123,7 +124,15 @@ function renderProducts() {
         row.insertCell().textContent = product.categoryName;
         row.insertCell().append(isImageUrl(product.imageUrl) ? imageLink(product.imageUrl) : "—");
         row.insertCell().textContent = product.active ? "Activo" : "Inactivo";
+        const variantsLink = document.createElement("a");
+        variantsLink.className = "button button--secondary";
+        variantsLink.href = appPath(`/admin/variants.html?productId=${product.id}`);
+        variantsLink.textContent = "Variantes";
+        variantsLink.setAttribute("aria-label", `Variantes de ${product.name}`);
+
         row.insertCell().append(
+            variantsLink,
+            " ",
             actionButton("Editar", product, () => editProduct(product.id)),
             " ",
             actionButton(product.active ? "Desactivar" : "Activar", product, () => toggleProduct(product))

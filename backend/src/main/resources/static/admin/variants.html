@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Variantes | BlueCake</title>
+    <link rel="stylesheet" href="../css/base.css">
+    <link rel="stylesheet" href="../css/components.css">
+    <link rel="stylesheet" href="../css/admin.css">
+</head>
+<body>
+    <header id="admin-header"></header>
+    <div class="admin-shell">
+        <aside id="admin-sidebar" class="admin-sidebar"></aside>
+        <main class="admin-main">
+            <h1>Variantes</h1>
+            <noscript><p>Activa JavaScript para gestionar las variantes.</p></noscript>
+            <p id="access-error" class="message message--error" hidden>
+                Esta página requiere una cuenta de administrador.
+                <a href="../pages/login.html">Ir a inicio de sesión</a>
+            </p>
+
+            <div id="variant-management" hidden>
+                <p><a href="products.html">Volver a productos</a></p>
+                <p id="variant-feedback" class="message" role="status" hidden></p>
+                <section id="variant-editor" class="card" aria-labelledby="variant-form-title" hidden>
+                    <h2 id="variant-form-title">Crear variante</h2>
+                    <form id="variant-form" method="post">
+                        <fieldset id="variant-fields" disabled>
+                            <div class="form-field">
+                                <label for="variant-size">Tamaño (obligatorio)</label>
+                                <input id="variant-size" name="size" maxlength="60" required>
+                            </div>
+                            <div class="form-field">
+                                <label for="variant-flavor">Sabor (obligatorio)</label>
+                                <input id="variant-flavor" name="flavor" maxlength="80" required>
+                            </div>
+                            <div class="form-field">
+                                <label for="variant-price">Precio en COP (obligatorio)</label>
+                                <input id="variant-price" name="price" inputmode="decimal" maxlength="13"
+                                       aria-describedby="price-hint" required>
+                                <small id="price-hint">Ingresa un valor mayor que cero con hasta dos decimales.</small>
+                            </div>
+                            <button id="save-variant" class="button" type="submit">Crear variante</button>
+                            <button id="cancel-edit" class="button button--secondary" type="button" hidden>Cancelar edición</button>
+                        </fieldset>
+                    </form>
+                </section>
+
+                <section id="variant-list" class="card" aria-labelledby="variant-list-title" hidden>
+                    <h2 id="variant-list-title">Variantes registradas</h2>
+                    <p id="variant-list-status" role="status"></p>
+                    <div id="variant-table" class="table-scroll" role="region"
+                         aria-labelledby="variant-list-title" tabindex="0" hidden>
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Tamaño</th>
+                                    <th scope="col">Sabor</th>
+                                    <th scope="col">Precio</th>
+                                    <th scope="col">Estado</th>
+                                    <th scope="col">Disponibilidad</th>
+                                    <th scope="col">Acciones</th>
+                                </tr>
+                            </thead>
+                            <tbody id="variant-rows"></tbody>
+                        </table>
+                    </div>
+                </section>
+                <button id="reload-variants" class="button button--secondary" type="button">Recargar variantes</button>
+            </div>
+        </main>
+    </div>
+    <script type="module" src="../js/admin/variants.js"></script>
+</body>
+</html>
