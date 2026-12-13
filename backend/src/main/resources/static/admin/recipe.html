@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Receta | BlueCake Admin</title>
+    <link rel="stylesheet" href="../css/base.css">
+    <link rel="stylesheet" href="../css/components.css">
+    <link rel="stylesheet" href="../css/admin.css">
+</head>
+<body>
+    <header id="admin-header"></header>
+    <div class="admin-shell">
+        <aside id="admin-sidebar" class="admin-sidebar"></aside>
+        <main class="admin-main">
+            <h1>Configurar receta <span id="variant-label"></span></h1>
+            <p id="access-message" class="message message--error" role="alert" hidden></p>
+
+            <div id="recipe-content" hidden>
+                <p><a href="products.html">Volver a productos</a></p>
+                <p id="recipe-feedback" class="message" role="status" aria-live="polite" hidden></p>
+                <p id="recipe-warning" class="message message--warning" role="status" aria-live="polite" hidden></p>
+
+                <section class="card" aria-labelledby="recipe-form-title">
+                    <h2 id="recipe-form-title">Agregar ingrediente</h2>
+                    <p>La cantidad se registra en la unidad del ingrediente. Una receta con ingredientes
+                        inactivos no es comercializable.</p>
+
+                    <form id="recipe-form" novalidate>
+                        <fieldset id="recipe-fields">
+                            <div class="form-field">
+                                <label for="recipe-ingredient">Ingrediente (obligatorio)</label>
+                                <select id="recipe-ingredient" name="ingredientId" required>
+                                    <option value="">Selecciona un ingrediente</option>
+                                </select>
+                            </div>
+
+                            <div class="form-field">
+                                <label for="recipe-quantity">Cantidad (obligatoria)</label>
+                                <input id="recipe-quantity" name="quantity" inputmode="decimal"
+                                       autocomplete="off" required>
+                                <small id="quantity-hint">Cantidad positiva según la unidad del ingrediente.</small>
+                            </div>
+
+                            <div class="form-actions">
+                                <button id="save-recipe" class="button" type="submit">Agregar ingrediente</button>
+                                <button id="cancel-edit" class="button button--secondary" type="button"
+                                        hidden>Cancelar edición</button>
+                            </div>
+                        </fieldset>
+                    </form>
+                </section>
+
+                <section class="card" aria-labelledby="recipe-list-title">
+                    <h2 id="recipe-list-title">Ingredientes de la receta</h2>
+                    <p id="recipe-empty" class="message" role="status" hidden>
+                        Aún no hay ingredientes en la receta.
+                    </p>
+                    <div id="recipe-table" class="table-scroll" role="region"
+                         aria-labelledby="recipe-list-title" tabindex="0" hidden>
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Ingrediente</th>
+                                    <th scope="col">Unidad</th>
+                                    <th scope="col">Cantidad</th>
+                                    <th scope="col">Estado</th>
+                                    <th scope="col">Acciones</th>
+                                </tr>
+                            </thead>
+                            <tbody id="recipe-rows"></tbody>
+                        </table>
+                    </div>
+                    <button id="reload-recipe" class="button button--secondary" type="button">
+                        Recargar receta
+                    </button>
+                </section>
+            </div>
+        </main>
+    </div>
+
+    <script type="module" src="../js/admin/recipe.js"></script>
+</body>
+</html>
