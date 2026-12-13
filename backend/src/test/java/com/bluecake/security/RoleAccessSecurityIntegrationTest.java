@@ -1,10 +1,13 @@
 package com.bluecake.security;
 
 import com.bluecake.dto.category.CategoryResponseDTO;
+import com.bluecake.dto.user.UpdateProfileRequestDTO;
+import com.bluecake.dto.user.UserResponseDTO;
 import com.bluecake.entity.User;
 import com.bluecake.enums.Role;
 import com.bluecake.repository.UserRepository;
 import com.bluecake.service.CategoryService;
+import com.bluecake.service.UserService;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 import org.junit.jupiter.api.BeforeEach;
@@ -16,13 +19,13 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import javax.crypto.SecretKey;
@@ -32,6 +35,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -53,6 +57,9 @@ class RoleAccessSecurityIntegrationTest {
     @Autowired
     private JwtService jwtService;
 
+    @Autowired
+    private CurrentUserProvider currentUserProvider;
+
     @Value("${app.jwt.secret}")
     private String jwtSecret;
 
@@ -61,6 +68,9 @@ class RoleAccessSecurityIntegrationTest {
 
     @MockitoBean
     private CategoryService categoryService;
+
+    @MockitoBean
+    private UserService userService;
 
     private User clientUser;
     private User adminUser;
@@ -117,6 +127,8 @@ class RoleAccessSecurityIntegrationTest {
 
     @Test
     void shouldAllowBothClientAndAdminOnAuthMeRoutesAndRejectInvalidTokens() throws Exception {
+        stubUserServiceFromCurrentPrincipal();
+
         mockMvc.perform(get("/api/users/me"))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.status").value(401))
@@ -138,13 +150,24 @@ class RoleAccessSecurityIntegrationTest {
         mockMvc.perform(get("/api/users/me")
                         .header("Authorization", "Bearer " + clientToken))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.userId").value(10))
+                .andExpect(jsonPath("$.id").value(10))
                 .andExpect(jsonPath("$.role").value("CLIENT"));
 
+        String validProfileBody = """
+                {
+                  "firstName": "Admin",
+                  "lastName": "BlueCake",
+                  "email": "admin@bluecake.local",
+                  "phone": "3000000000"
+                }
+                """;
+
         mockMvc.perform(put("/api/users/me")
-                        .header("Authorization", "Bearer " + adminToken))
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(validProfileBody))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.userId").value(1))
+                .andExpect(jsonPath("$.id").value(1))
                 .andExpect(jsonPath("$.role").value("ADMIN"));
     }
 
@@ -279,17 +302,45 @@ class RoleAccessSecurityIntegrationTest {
 
     @Test
     void shouldAuthenticateSameJwtWithCaseInsensitiveBearerPrefix() throws Exception {
+        stubUserServiceFromCurrentPrincipal();
+
         mockMvc.perform(get("/api/users/me")
                         .header("Authorization", "Bearer " + clientToken))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.userId").value(10))
+                .andExpect(jsonPath("$.id").value(10))
                 .andExpect(jsonPath("$.role").value("CLIENT"));
 
         mockMvc.perform(get("/api/users/me")
                         .header("Authorization", "bearer " + clientToken))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.userId").value(10))
+                .andExpect(jsonPath("$.id").value(10))
                 .andExpect(jsonPath("$.role").value("CLIENT"));
+    }
+
+    private void stubUserServiceFromCurrentPrincipal() {
+        when(userService.getCurrentUserProfile()).thenAnswer(invocation -> {
+            AuthenticatedUser current = currentUserProvider.getCurrentUser();
+            return new UserResponseDTO(
+                    current.getId(),
+                    "Test",
+                    "User",
+                    current.getEmail(),
+                    "3001234567",
+                    current.getRole()
+            );
+        });
+        when(userService.updateCurrentUserProfile(any(UpdateProfileRequestDTO.class))).thenAnswer(invocation -> {
+            AuthenticatedUser current = currentUserProvider.getCurrentUser();
+            UpdateProfileRequestDTO request = invocation.getArgument(0);
+            return new UserResponseDTO(
+                    current.getId(),
+                    request.getFirstName(),
+                    request.getLastName(),
+                    request.getEmail(),
+                    request.getPhone(),
+                    current.getRole()
+            );
+        });
     }
 
     private String buildExpiredToken(String email, Long userId, String role) {
@@ -363,18 +414,6 @@ class RoleAccessSecurityIntegrationTest {
         @GetMapping("/api/products/{id}/extra")
         Map<String, Object> nonPublicProductExtra(@PathVariable Long id) {
             return Map.of("route", "non-public-product-extra-" + id);
-        }
-
-        @GetMapping("/api/users/me")
-        Map<String, Object> getMe() {
-            AuthenticatedUser user = currentUserProvider.getCurrentUser();
-            return Map.of("userId", user.getId(), "role", user.getRole().name());
-        }
-
-        @PutMapping("/api/users/me")
-        Map<String, Object> updateMe() {
-            AuthenticatedUser user = currentUserProvider.getCurrentUser();
-            return Map.of("userId", user.getId(), "role", user.getRole().name());
         }
 
         @GetMapping("/api/cart")
