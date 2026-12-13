@@ -83,6 +83,12 @@ public class InventoryService {
         if (!Double.isFinite(newStockValue)) {
             throw new BadRequestException("Resulting stock is outside the supported range");
         }
+        // A Double cannot represent every normalized stock value exactly (for example 10^16 + 1).
+        // Reject the movement before persisting instead of silently keeping the previous stock.
+        if (BigDecimal.valueOf(newStockValue).compareTo(newStock) != 0) {
+            throw new BadRequestException(
+                    "Resulting stock cannot be represented as a Double without precision loss");
+        }
         ingredient.setStock(newStockValue);
 
         IngredientMovement movement = new IngredientMovement(

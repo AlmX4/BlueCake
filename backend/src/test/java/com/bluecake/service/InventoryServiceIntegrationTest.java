@@ -147,6 +147,19 @@ class InventoryServiceIntegrationTest {
     }
 
     @Test
+    void precisionLossWhenPersistingStockShouldNotCreateMovementOrChangeStock() {
+        Long ingredientId = createIngredient("Test Precision", UnitOfMeasure.GRAM);
+        jdbcTemplate.update("UPDATE ingredients SET stock = ? WHERE id = ?", 1.0E16, ingredientId);
+
+        assertThrows(BadRequestException.class, () -> inventoryService.registerManualMovement(movement(
+                ingredientId, MovementType.IN, IngredientMovementReason.RESTOCK,
+                1.0, "Entrada que perdería precisión")));
+
+        assertEquals(1.0E16, stockOf(ingredientId));
+        assertEquals(0, movementCount(ingredientId));
+    }
+
+    @Test
     void concurrentOutboundMovementsShouldSerializeAndNeverExceedStock() throws Exception {
         Long ingredientId = createIngredient("Test Concurrent Movement", UnitOfMeasure.GRAM);
         inventoryService.registerManualMovement(movement(

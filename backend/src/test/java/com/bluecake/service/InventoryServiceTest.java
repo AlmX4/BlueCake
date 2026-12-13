@@ -249,6 +249,20 @@ class InventoryServiceTest {
     }
 
     @Test
+    void stockValueThatCannotBeRepresentedAsDoubleShouldBeRejectedWithoutPersisting() {
+        Ingredient ingredient = buildIngredient(1L, "Harina", UnitOfMeasure.GRAM, 1.0E16);
+        when(ingredientRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(ingredient));
+
+        assertThrows(BadRequestException.class, () -> inventoryService.registerManualMovement(
+                request(1L, MovementType.IN, IngredientMovementReason.RESTOCK, 1.0,
+                        "Entrada que perdería precisión")));
+
+        assertEquals(1.0E16, ingredient.getStock());
+        verify(ingredientMovementRepository, never()).save(any());
+        verify(ingredientRepository, never()).save(any());
+    }
+
+    @Test
     void blankDescriptionShouldBeRejected() {
         assertThrows(BadRequestException.class, () -> inventoryService.registerManualMovement(
                 request(1L, MovementType.IN, IngredientMovementReason.RESTOCK, 1.0, "   ")));
