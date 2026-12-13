@@ -92,7 +92,7 @@ IngredientController/IngredientService; RecipeController/RecipeService.
 - RecipeDetailResponseDTO: id Long, ingredientId Long, ingredientName String, unitOfMeasure UnitOfMeasure, quantity Double.
 - RecipeResponseDTO: variantId Long, ingredients List<RecipeDetailResponseDTO>.
 
-Nombre ingrediente único, stock inicial 0, active true. No editar stock directamente. No modificar unidad si existen recetas o historial. Cantidades finitas positivas, hasta 3 decimales según dominio; UNIT entero recomendado. No duplicar ingrediente en una receta. Receta vacía se devuelve con lista vacía; no comercializable. Desactivar ingrediente afecta disponibilidad. Ejemplo POST /api/admin/variants/101/recipe {"ingredientId":2,"quantity":125.5}.
+Nombre ingrediente único, stock inicial 0, active true. No editar stock directamente. No modificar unidad si existen recetas o historial. Cantidades finitas y positivas; GRAM y MILLILITER admiten hasta tres decimales, mientras UNIT exige entero positivo y stock entero no negativo (RN-093). No duplicar ingrediente en una receta. Receta vacía se devuelve con lista vacía; no comercializable. Desactivar ingrediente afecta disponibilidad. Ejemplo POST /api/admin/variants/101/recipe {"ingredientId":2,"quantity":125.5}.
 
 ## MOD-04 — Inventario (RF-024–032,069; HU-014–017,024,025,027)
 
@@ -105,13 +105,13 @@ InventoryController/InventoryService.
 | GET | /admin/inventory/product-movements | ADMIN | — | List<ProductMovementResponseDTO> / 200 |
 | GET | /admin/inventory/finished-products | ADMIN | — | List<FinishedStockResponseDTO> / 200 |
 
-- IngredientMovementRequestDTO: ingredientId Long, type MovementType, reason IngredientMovementReason, quantity Double, description String(255).
+- IngredientMovementRequestDTO: ingredientId Long, type MovementType, reason IngredientMovementReason, quantity Double (GRAM/MILLILITER hasta tres decimales; UNIT entero positivo), description String(255).
 - IngredientMovementResponseDTO: id Long, ingredientId Long, ingredientName String, unitOfMeasure UnitOfMeasure, orderId Long nullable, type MovementType, reason IngredientMovementReason, quantity Double, description String, createdAt LocalDateTime.
 - ProductMovementResponseDTO: id Long, orderItemId Long, orderId Long, variantId Long, productName String, size String, flavor String, type MovementType, reason ProductMovementReason, quantity Integer, description String, createdAt LocalDateTime.
 - FinishedStockResponseDTO: variantId Long, productName String, size String, flavor String, finishedStock Integer, orders List<FinishedOrderResponseDTO>.
 - FinishedOrderResponseDTO: orderId Long, quantity Integer.
 
-Manual: IN/RESTOCK, IN o OUT/ADJUSTMENT, OUT/WASTE; motivo y descripción obligatorios; orderId y fecha se asignan internamente. No exceder stock. Actualizar stock y movimiento en transacción; historial inmutable. Movimientos automáticos de pedido no tienen endpoint manual. Stock ingredientes mediante GET /admin/ingredients; disponibilidad mediante catálogo y carrito. Postres terminados asignados a pedidos READY, no venta libre; lista identifica pedido y cantidad. Ejemplo {"ingredientId":1,"type":"IN","reason":"RESTOCK","quantity":2500.0,"description":"Compra de harina"}.
+Manual: IN/RESTOCK, IN o OUT/ADJUSTMENT, OUT/WASTE; motivo y descripción obligatorios; orderId y fecha se asignan internamente. Cantidad finita y positiva: GRAM y MILLILITER hasta tres decimales, UNIT entero positivo; el stock de UNIT es entero no negativo. Si el stock normalizado con BigDecimal no se conserva al convertirlo a Double, responder 400 sin modificar el stock ni registrar el movimiento. No exceder stock. Actualizar stock y movimiento en transacción; historial inmutable. Movimientos automáticos de pedido no tienen endpoint manual. Stock ingredientes mediante GET /admin/ingredients; disponibilidad mediante catálogo y carrito. Postres terminados asignados a pedidos READY, no venta libre; lista identifica pedido y cantidad. Ejemplo {"ingredientId":1,"type":"IN","reason":"RESTOCK","quantity":2500.0,"description":"Compra de harina"}.
 
 ## MOD-05 — Carrito (RF-033–039; HU-018–020)
 

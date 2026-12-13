@@ -12,7 +12,7 @@ Aprobado: dominio v1.1, requisitos v1.3. 14 tablas, 90 columnas, 15 FK, 8 restri
 ![Modelo entidad-relación](diagrams/database-diagram.png)
 
 ## Convenciones
-PK = clave primaria; AI = autoincremental; FK = clave foránea; NN = NOT NULL; UQ = UNIQUE. Importes BigDecimal/DECIMAL(12,2), ingredientes Double/DOUBLE, postres Integer/INT; fechas DATETIME en America/Bogota; enums como VARCHAR. Validar cantidades finitas y normalizar a tres decimales en Java. La ciudad se fija en backend. Los valores iniciales no definidos como DEFAULT se asignan en el servicio.
+PK = clave primaria; AI = autoincremental; FK = clave foránea; NN = NOT NULL; UQ = UNIQUE. Importes BigDecimal/DECIMAL(12,2), ingredientes Double/DOUBLE, postres Integer/INT; fechas DATETIME en America/Bogota; enums como VARCHAR. Validar cantidades finitas y normalizar a tres decimales en Java; en UNIT las cantidades y el stock se validan como enteros (RN-093) y se rechaza con 400 un stock que no se conserve al convertir a Double. La ciudad se fija en backend. Los valores iniciales no definidos como DEFAULT se asignan en el servicio.
 
 ## Diccionario de datos
 
@@ -94,7 +94,7 @@ CHECK: `price > 0`; `finished_stock >= 0`; `active IN (0,1)`.
 | `id` | BIGINT | Long | NN, PK, AI | Identificador |
 | `name` | VARCHAR(100) | String | NN | Nombre |
 | `unit_of_measure` | VARCHAR(15) | UnitOfMeasure | NN | Unidad |
-| `stock` | DOUBLE | Double | NN, 0 | Existencias |
+| `stock` | DOUBLE | Double | NN, 0 | Existencias (entero no negativo para UNIT) |
 | `active` | BOOLEAN | Boolean | NN, TRUE | Estado |
 
 UNIQUE: `(name)`.
@@ -144,11 +144,13 @@ CHECK: `subtotal > 0`; `delivery_fee >= 0`; `total = subtotal + delivery_fee`; `
 | `id` | BIGINT | Long | NN, PK, AI | Identificador |
 | `product_variant_id` | BIGINT | ProductVariant | NN, FK | Variante |
 | `ingredient_id` | BIGINT | Ingredient | NN, FK | Ingrediente |
-| `quantity` | DOUBLE | Double | NN | Cantidad por postre |
+| `quantity` | DOUBLE | Double | NN | Cantidad por postre (entero positivo para UNIT) |
 
 UNIQUE: `(product_variant_id,ingredient_id)`.
 
 CHECK: `quantity > 0`.
+
+La integridad de UNIT (cantidad entera positiva y stock entero no negativo) se valida en Service porque las columnas compartidas son DOUBLE; el CHECK del script no puede expresar esa condición por unidad.
 
 
 ### cart_items — CartItem
@@ -256,7 +258,7 @@ Todas las FK usan ON DELETE RESTRICT y ON UPDATE RESTRICT; solo ingredient_movem
 - Stock y movimientos se actualizan juntos en transacciones; aplicar normalización Double, límites numéricos y control concurrente. Mecanismo JPA de bloqueo pendiente de validar con temario. La transacción sola no garantiza ausencia de carreras.
 - Crear pedido PENDING con al menos un detalle, precio congelado, dirección y datos históricos, tarifa COP 5000 y fecha válida. Un pendiente por cliente. Revalidar 48 h y disponibilidad antes de confirmar. Aprobación, descuento y vaciado del carrito atómicos; rechazo conserva PENDING. Cancelar CONFIRMED restituye movimientos originales y reembolsa; cancelar PENDING conserva carrito. No modificar historial.
 - Subtotal de OrderItem calculado, subtotal y total de Order persistidos. Máximo un pago aprobado históricamente. Pago reembolsado conserva fecha original y refunded_at. Reportes por entrega efectiva para ventas/top cinco y creación para conteo; no crear tablas de reportes.
-- Las fechas, combinaciones de movimientos, propiedad y roles, estados/transiciones, cantidad de detalles y equivalencia entre pago y total se validan en Service. Los CHECK del script son una segunda barrera. Para UNIT se recomienda cantidad entera.
+- Las fechas, combinaciones de movimientos, propiedad y roles, estados/transiciones, cantidad de detalles y equivalencia entre pago y total se validan en Service. Los CHECK del script son una segunda barrera. Para UNIT se exige cantidad entera positiva y stock entero no negativo (RN-093), y se rechaza con 400 un stock que no se conserve al convertir a Double.
 
 ## Generación del MER
 Abrir MySQL Workbench, importar el archivo schema.sql con File > Import > Reverse Engineer MySQL Create Script, o ejecutarlo en una instancia nueva y usar Database > Reverse Engineer. Seleccionar bluecake, ordenar el EER, guardar database-model.mwb y exportar database-model.png. El equipo exportó el MER a PNG y lo incorporó como diagrams/database-diagram.png; no se ha validado un .mwb aquí. El script no incluye DROP ni seed; no ejecutarlo sobre tablas existentes como migración. Versiones JPA/Hibernate y estrategia de generación física pendientes de acuerdo con la asignatura.

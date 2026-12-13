@@ -26,7 +26,7 @@
 
 - RNF-014: Integridad referencial mediante MySQL y JPA.
 - RNF-015: Consistencia de operaciones que modifican pedidos, pagos e inventario.
-- RNF-016: Existencias nunca negativas.
+- RNF-016: Existencias nunca negativas; en UNIT, enteras no negativas.
 - RNF-017: Conservar información histórica de compras pese a cambios del catálogo.
 
 ## Mantenibilidad
@@ -54,4 +54,4 @@
 Los tiempos son objetivos preliminares; volumen y entorno de prueba pendientes. Consistencia concurrente se resolverá con mecanismos JPA autorizados por el profesor.
 
 ## Precisión numérica
-RNF-015 y RNF-016 se aplican también a cantidades Double: normalización consistente, rechazo de valores no finitos y control de redondeo según el modelo de dominio. Importes monetarios se calculan con BigDecimal y unidades de postres con Integer.
+RNF-015 y RNF-016 se aplican también a cantidades Double: normalización consistente, rechazo de valores no finitos y control de redondeo según el modelo de dominio. En UNIT las cantidades y el stock se validan como enteros (RN-093); un stock normalizado que no se conserve al convertir a Double se rechaza con 400. Importes monetarios se calculan con BigDecimal y unidades de postres con Integer.

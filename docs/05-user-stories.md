@@ -170,7 +170,7 @@
 
 - [ ] Seleccionar variante
 - [ ] agregar ingredientes existentes
-- [ ] cantidades finitas y positivas, admitiendo fracciones, en unidad correspondiente
+- [ ] cantidades finitas y positivas; en GRAM/MILLILITER fracciones de hasta tres decimales y en UNIT enteros positivos, en la unidad correspondiente
 - [ ] no repetir ingrediente
 - [ ] modificar/retirar
 - [ ] receta válida contiene al menos uno y ninguno inactivo.
@@ -197,7 +197,7 @@
 
 - [ ] Seleccionar ingrediente
 - [ ] entrada o salida
-- [ ] cantidad finita y positiva, admitiendo fracciones
+- [ ] cantidad finita y positiva; en GRAM/MILLILITER fracciones de hasta tres decimales y en UNIT enteros positivos
 - [ ] motivo obligatorio
 - [ ] salida no supera stock
 - [ ] actualizar existencias y registrar fecha, tipo, cantidad, motivo

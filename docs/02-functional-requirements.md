@@ -29,12 +29,12 @@
 - RF-019: Consultar y actualizar ingredientes.
 - RF-020: Desactivar ingredientes.
 - RF-021: Configurar una receta por variante.
-- RF-022: Agregar, modificar y retirar ingredientes de recetas con cantidades positivas, admitiendo fracciones.
+- RF-022: Agregar, modificar y retirar ingredientes de recetas con cantidades positivas; en GRAM y MILLILITER se admiten fracciones de hasta tres decimales y en UNIT se exigen enteros positivos.
 - RF-023: Consultar ingredientes y cantidades por variante.
 
 ## MOD-04 — Inventario
 
-- RF-024: Registrar entradas manuales de ingredientes con cantidad positiva, admitiendo fracciones, y motivo.
+- RF-024: Registrar entradas manuales de ingredientes con cantidad positiva y motivo; en GRAM y MILLILITER se admiten fracciones de hasta tres decimales y en UNIT se exigen enteros positivos.
 - RF-025: Consultar existencias de ingredientes.
 - RF-026: Calcular disponibilidad según recetas y stock, sin límite diario.
 - RF-027: Descontar ingredientes al confirmar pedido con pago aprobado.
@@ -96,7 +96,7 @@
 - RF-068: Filtrar reportes por rango de fechas.
 
 ## Adiciones v1.1
-- RF-069 (MOD-04): Registrar salidas manuales de ingredientes con cantidad positiva, admitiendo fracciones, y justificación.
+- RF-069 (MOD-04): Registrar salidas manuales de ingredientes con cantidad positiva y justificación; en GRAM y MILLILITER se admiten fracciones de hasta tres decimales y en UNIT se exigen enteros positivos.
 - RF-070 (MOD-08): Validar que la dirección seleccionada corresponda a Cúcuta.
 
 Los permisos específicos se detallan en reglas e historias. Total: 70 requisitos.
