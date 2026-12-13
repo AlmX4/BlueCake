@@ -1,7 +1,7 @@
 import { request } from "../common/api.js";
 import { requireRole } from "../common/auth.js";
 import { renderAdminLayout } from "../common/layout.js";
-import { formatCop } from "../common/utils.js";
+import { appPath, formatCop } from "../common/utils.js";
 
 const ADMIN_REQUEST = { authenticated: true };
 const PRODUCT_ID = new URLSearchParams(window.location.search).get("productId");
@@ -88,6 +88,15 @@ function actionButton(label, variant, action) {
     return button;
 }
 
+function recipeLink(variant) {
+    const link = document.createElement("a");
+    link.className = "button button--secondary";
+    link.href = `${appPath("/admin/recipe.html")}?variantId=${encodeURIComponent(String(variant.id))}`;
+    link.textContent = "Receta";
+    link.setAttribute("aria-label", `Configurar receta de ${variant.size}, ${variant.flavor}`);
+    return link;
+}
+
 function renderVariants() {
     rows.replaceChildren();
     for (const variant of variants) {
@@ -106,7 +115,9 @@ function renderVariants() {
                 sizeInput.focus();
             }),
             " ",
-            actionButton(variant.active ? "Desactivar" : "Activar", variant, () => toggleVariant(variant))
+            actionButton(variant.active ? "Desactivar" : "Activar", variant, () => toggleVariant(variant)),
+            " ",
+            recipeLink(variant)
         );
     }
     table.hidden = variants.length === 0;
