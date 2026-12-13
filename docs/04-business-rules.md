@@ -36,8 +36,8 @@
 
 ## Inventario
 
-- RN-026: Stock inicial cero y existencias finitas, no negativas.
-- RN-027: Entrada manual finita, positiva y con motivo obligatorio; admite fracciones.
+- RN-026: Stock inicial cero y existencias finitas, no negativas; en UNIT el stock es un entero no negativo (RN-093).
+- RN-027: Entrada manual finita, positiva y con motivo obligatorio; en GRAM y MILLILITER admite fracciones de hasta tres decimales y en UNIT exige un entero positivo (RN-093).
 - RN-028: Descuento automático de ingredientes únicamente al confirmar pedido.
 - RN-029: Carrito no descuenta ni reserva ingredientes.
 - RN-030: Disponibilidad depende del stock de ingredientes, sin límite diario.
@@ -109,7 +109,7 @@
 ## Adiciones v1.1
 
 - RN-080: ADMIN inicial mediante carga de datos; sin registro público.
-- RN-081: Salida manual de ingrediente finita, positiva y con justificación; admite fracciones.
+- RN-081: Salida manual de ingrediente finita, positiva y con justificación; en GRAM y MILLILITER admite fracciones de hasta tres decimales y en UNIT exige un entero positivo (RN-093).
 - RN-082: Salida manual no supera stock disponible.
 - RN-083: No modificar stock directamente sin movimiento.
 - RN-084: Movimientos inmutables; corregir con nuevo movimiento.
@@ -128,6 +128,10 @@
 
 - RN-092: Una categoría solo podrá eliminarse físicamente si no tiene productos asociados, incluidos inactivos.
 
+## Acuerdo de unidades
+
+- RN-093: UNIT representa piezas completas. Las cantidades de recetas y de movimientos de ingredientes UNIT deben ser enteros positivos, y su stock debe ser un entero no negativo. GRAM y MILLILITER admiten fracciones de hasta tres decimales. Si el stock normalizado con BigDecimal no puede representarse sin pérdida al convertirlo a Double, la operación se rechaza con 400 y no se modifica el stock ni se registra el movimiento.
+
 ## Transiciones
 
 PENDING → CONFIRMED (pago aprobado y descuento atómico); PENDING → CANCELLED (sin restitución); CONFIRMED → CANCELLED (restitución exacta y reembolso); CONFIRMED → IN_PREPARATION → READY → SHIPPED → DELIVERED. READY registra entrada de postres, SHIPPED salida. Rechazo de pago mantiene PENDING. No se permiten otras transiciones.
@@ -136,4 +140,4 @@ PENDING → CONFIRMED (pago aprobado y descuento atómico); PENDING → CANCELLE
 
 Subtotal = suma de cantidad × precio unitario; total = subtotal + COP 5000. Disponibilidad individual = mínimo de floor(stock/cantidad por receta) de todos los ingredientes. Para pedidos acumular consumo por ingrediente. Cancelaciones restituyen cantidades de movimientos originales, no recetas actuales. Usar precios, dirección y tarifa históricos. Ventas incluyen domicilio; filtrar por entrega efectiva; conteo de todos los pedidos por creación; top cinco por unidades. Fechas en America/Bogota, cobertura declarativa Cúcuta. Correcciones manuales solo de ingredientes; movimientos de productos terminados automáticos. Estas últimas precisiones son decisiones de diseño para revisión del equipo.
 
-Los importes monetarios se representan con BigDecimal y las cantidades de ingredientes con Double, normalizadas según el modelo de dominio; las unidades de postres son Integer. El subtotal de OrderItem se calcula con el precio histórico y cantidad.
+Los importes monetarios se representan con BigDecimal y las cantidades de ingredientes con Double, normalizadas según el modelo de dominio; las unidades de postres son Integer. El stock normalizado se rechaza con 400 si no se conserva al convertirlo a Double. El subtotal de OrderItem se calcula con el precio histórico y cantidad.

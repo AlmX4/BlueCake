@@ -24,7 +24,7 @@ S0 análisis y diseño; S1 fundamentos/JPA; S2 catálogo/REST/DTO/Swagger; S3 us
 Fecha/hora Colombia; cobertura declarativa sin geolocalización. Productos terminados asignados al pedido, movimientos automáticos. Precios históricos desde creación del pedido; disponibilidad revalidada al pagar. Reportes por fecha de entrega efectiva para ventas y fecha de creación para conteo; total incluye domicilio. Estas precisiones de diseño se documentan para revisión del equipo.
 
 ## Ajustes v1.3
-Categorías solo clasifican productos y se eliminan únicamente cuando no tienen productos asociados. Dinero BigDecimal, ingredientes Double (admiten fracciones), postres Integer. Ver modelo de dominio.
+Categorías solo clasifican productos y se eliminan únicamente cuando no tienen productos asociados. Dinero BigDecimal, ingredientes Double (GRAM/MILLILITER con fracciones de hasta tres decimales; UNIT con enteros positivos y stock entero no negativo), postres Integer. Ver modelo de dominio.
 
 ## Ajuste v1.4 — despliegue integrado
 Frontend estático en backend/src/main/resources/static/, servido por Spring Boot con Tomcat integrado desde IntelliJ IDEA. API REST y frontend comparten origen HTTP; no se necesita servidor frontend independiente. MySQL sigue independiente. Alcance funcional sin cambios.
