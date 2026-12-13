@@ -106,7 +106,7 @@ class RecipeServiceTest {
         ProductVariant variant = buildVariant(1L);
         Ingredient ingredient = buildIngredient(2L, "Harina", UnitOfMeasure.GRAM, 5000.0);
         when(productVariantRepository.findById(1L)).thenReturn(Optional.of(variant));
-        when(ingredientRepository.findById(2L)).thenReturn(Optional.of(ingredient));
+        when(ingredientRepository.findByIdForUpdate(2L)).thenReturn(Optional.of(ingredient));
         when(recipeDetailRepository.existsByProductVariantIdAndIngredientId(1L, 2L)).thenReturn(false);
 
         RecipeDetailResponseDTO response = recipeService.addIngredient(
@@ -125,6 +125,7 @@ class RecipeServiceTest {
         assertSame(variant, saved.getProductVariant());
         assertSame(ingredient, saved.getIngredient());
         assertEquals(125.5, saved.getQuantity());
+        verify(ingredientRepository).findByIdForUpdate(2L);
         verify(ingredientRepository, never()).save(any());
     }
 
@@ -133,7 +134,7 @@ class RecipeServiceTest {
         ProductVariant variant = buildVariant(1L);
         Ingredient ingredient = buildIngredient(2L, "Harina", UnitOfMeasure.GRAM, 5000.0);
         when(productVariantRepository.findById(1L)).thenReturn(Optional.of(variant));
-        when(ingredientRepository.findById(2L)).thenReturn(Optional.of(ingredient));
+        when(ingredientRepository.findByIdForUpdate(2L)).thenReturn(Optional.of(ingredient));
         when(recipeDetailRepository.existsByProductVariantIdAndIngredientId(1L, 2L)).thenReturn(true);
 
         assertThrows(ConflictException.class, () -> recipeService.addIngredient(
@@ -157,7 +158,7 @@ class RecipeServiceTest {
     void addIngredientShouldThrowNotFoundWhenIngredientDoesNotExist() {
         ProductVariant variant = buildVariant(1L);
         when(productVariantRepository.findById(1L)).thenReturn(Optional.of(variant));
-        when(ingredientRepository.findById(99L)).thenReturn(Optional.empty());
+        when(ingredientRepository.findByIdForUpdate(99L)).thenReturn(Optional.empty());
 
         assertThrows(ResourceNotFoundException.class, () -> recipeService.addIngredient(
                 1L, new RecipeDetailRequestDTO(99L, 125.5)));
@@ -170,7 +171,7 @@ class RecipeServiceTest {
         ProductVariant variant = buildVariant(1L);
         Ingredient ingredient = buildIngredient(2L, "Harina", UnitOfMeasure.GRAM, 5000.0);
         when(productVariantRepository.findById(1L)).thenReturn(Optional.of(variant));
-        when(ingredientRepository.findById(2L)).thenReturn(Optional.of(ingredient));
+        when(ingredientRepository.findByIdForUpdate(2L)).thenReturn(Optional.of(ingredient));
 
         Double[] invalidQuantities = {
                 null, 0.0, -1.0, Double.NaN,
@@ -192,7 +193,7 @@ class RecipeServiceTest {
         ProductVariant variant = buildVariant(1L);
         Ingredient ingredient = buildIngredient(2L, "Huevo", UnitOfMeasure.UNIT, 12.0);
         when(productVariantRepository.findById(1L)).thenReturn(Optional.of(variant));
-        when(ingredientRepository.findById(2L)).thenReturn(Optional.of(ingredient));
+        when(ingredientRepository.findByIdForUpdate(2L)).thenReturn(Optional.of(ingredient));
 
         assertThrows(BadRequestException.class, () -> recipeService.addIngredient(
                 1L, new RecipeDetailRequestDTO(2L, 2.5)));
@@ -206,7 +207,7 @@ class RecipeServiceTest {
         ProductVariant variant = buildVariant(1L);
         Ingredient ingredient = buildIngredient(2L, "Huevo", UnitOfMeasure.UNIT, 12.0);
         when(productVariantRepository.findById(1L)).thenReturn(Optional.of(variant));
-        when(ingredientRepository.findById(2L)).thenReturn(Optional.of(ingredient));
+        when(ingredientRepository.findByIdForUpdate(2L)).thenReturn(Optional.of(ingredient));
         when(recipeDetailRepository.existsByProductVariantIdAndIngredientId(1L, 2L)).thenReturn(false);
 
         RecipeDetailResponseDTO response = recipeService.addIngredient(

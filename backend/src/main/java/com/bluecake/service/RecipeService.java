@@ -71,7 +71,9 @@ public class RecipeService {
 
         ProductVariant variant = productVariantRepository.findById(variantId)
                 .orElseThrow(() -> new ResourceNotFoundException("Variant not found"));
-        Ingredient ingredient = ingredientRepository.findById(request.ingredientId())
+        // Lock the ingredient before reading its unit so a concurrent unit change cannot
+        // invalidate the quantity validation. The lock is held until the detail is saved.
+        Ingredient ingredient = ingredientRepository.findByIdForUpdate(request.ingredientId())
                 .orElseThrow(() -> new ResourceNotFoundException("Ingredient not found"));
 
         BigDecimal quantity = normalizeQuantity(request.quantity(), ingredient.getUnitOfMeasure());
