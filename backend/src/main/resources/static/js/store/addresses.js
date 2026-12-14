@@ -192,11 +192,25 @@ function handleSubmit(event) {
     const target = isEdit ? addressPath(editingId) : ADDRESSES_PATH;
     void runAction(async () => {
         const saved = await request(target, { ...AUTH_OPTIONS, method: isEdit ? "PUT" : "POST", body: payload });
-        loadedOnce = true;
-        upsertAddress(saved);
-        setFormMode();
-        renderAddresses();
-        showBanner(statusBanner, isEdit ? "Dirección actualizada correctamente." : "Dirección guardada correctamente.", "success");
+        const savedLabel = isEdit ? "Dirección actualizada correctamente." : "Dirección guardada correctamente.";
+        try {
+            const list = await request(ADDRESSES_PATH, AUTH_OPTIONS);
+            addresses = Array.isArray(list) ? list : [saved];
+            loadedOnce = true;
+            setFormMode();
+            renderAddresses();
+            showBanner(statusBanner, savedLabel, "success");
+        } catch (refreshError) {
+            if (refreshError instanceof ApiError && refreshError.status === 401) throw refreshError;
+            upsertAddress(saved);
+            setFormMode();
+            renderAddresses();
+            showBanner(
+                statusBanner,
+                `${savedLabel.slice(0, -1)}, pero no se pudo recargar la lista completa. Intenta recargar la lista.`,
+                "warning"
+            );
+        }
     }, "save", "Guardando...");
 }
 
