@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Clientes | BlueCake</title>
+    <link rel="stylesheet" href="../css/base.css">
+    <link rel="stylesheet" href="../css/components.css">
+    <link rel="stylesheet" href="../css/admin.css">
+</head>
+<body>
+    <header id="admin-header"></header>
+
+    <div class="admin-shell">
+        <aside id="admin-sidebar" class="admin-sidebar"></aside>
+        <main class="admin-main">
+            <h1>Clientes</h1>
+            <noscript><p class="message message--error">Activa JavaScript para consultar los clientes registrados.</p></noscript>
+            <p id="access-error" class="message message--error" role="alert" hidden>
+                Esta página requiere una cuenta de administrador.
+                <a href="../pages/login.html">Ir a inicio de sesión</a>
+            </p>
+
+            <div id="customers-content" hidden>
+                <section class="card" aria-labelledby="customers-list-heading">
+                    <h2 id="customers-list-heading">Clientes registrados</h2>
+                    <p>Consulta de solo lectura de los clientes registrados en la tienda. Desde esta vista no se editan roles ni se eliminan cuentas.</p>
+                    <p id="customers-feedback" class="message message--error" role="alert" hidden></p>
+                    <p id="customers-status" role="status" aria-live="polite"></p>
+                    <div id="customers-table" class="table-scroll" role="region"
+                         aria-labelledby="customers-list-heading" tabindex="0" hidden>
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th scope="col">ID</th>
+                                    <th scope="col">Nombres</th>
+                                    <th scope="col">Apellidos</th>
+                                    <th scope="col">Correo electrónico</th>
+                                    <th scope="col">Teléfono</th>
+                                </tr>
+                            </thead>
+                            <tbody id="customers-rows"></tbody>
+                        </table>
+                    </div>
+                    <button id="reload-customers" class="button button--secondary" type="button">Recargar lista</button>
+                </section>
+            </div>
+        </main>
+    </div>
+
+    <script type="module" src="../js/admin/customers.js"></script>
+</body>
+</html>

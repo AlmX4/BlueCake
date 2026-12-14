@@ -3,6 +3,7 @@ package com.bluecake.service;
 import com.bluecake.dto.user.UpdateProfileRequestDTO;
 import com.bluecake.dto.user.UserResponseDTO;
 import com.bluecake.entity.User;
+import com.bluecake.enums.Role;
 import com.bluecake.exception.BadRequestException;
 import com.bluecake.exception.ConflictException;
 import com.bluecake.exception.ResourceNotFoundException;
@@ -12,10 +13,12 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.List;
 import java.util.Locale;
 
 /**
- * Service handling authenticated user profile consultation and updates (HU-004, RN-001, RN-003, RN-006).
+ * Service handling authenticated user profile consultation and updates (HU-004, RN-001, RN-003, RN-006)
+ * and administrative consultation of registered clients (HU-005, RF-007, RN-004, RN-006).
  */
 @Service
 public class UserService {
@@ -75,6 +78,14 @@ public class UserService {
         }
 
         return toUserResponseDTO(savedUser);
+    }
+
+    @Transactional(readOnly = true)
+    public List<UserResponseDTO> getRegisteredClients() {
+        return userRepository.findByRoleOrderByIdAsc(Role.CLIENT)
+                .stream()
+                .map(this::toUserResponseDTO)
+                .toList();
     }
 
     private User findUserById(Long userId) {

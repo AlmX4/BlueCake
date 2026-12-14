@@ -5,6 +5,7 @@ import com.bluecake.dto.user.UpdateProfileRequestDTO;
 import com.bluecake.dto.user.UserResponseDTO;
 import com.bluecake.service.UserService;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.ArraySchema;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -17,6 +18,8 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
 
 /**
  * REST controller for authenticated user profile and customer consultation endpoints (MOD-01).
@@ -117,5 +120,40 @@ public class UserController {
     public ResponseEntity<UserResponseDTO> updateCurrentUserProfile(
             @Valid @RequestBody UpdateProfileRequestDTO request) {
         return ResponseEntity.ok(userService.updateCurrentUserProfile(request));
+    }
+
+    @GetMapping("/admin/users")
+    @Operation(
+            summary = "List registered clients",
+            description = "Returns all registered users with role CLIENT ordered by id without exposing passwords, hashes, or tokens. Restricted to ADMIN."
+    )
+    @ApiResponses(value = {
+            @ApiResponse(
+                    responseCode = "200",
+                    description = "Registered clients retrieved successfully",
+                    content = @Content(
+                            mediaType = "application/json",
+                            array = @ArraySchema(schema = @Schema(implementation = UserResponseDTO.class))
+                    )
+            ),
+            @ApiResponse(
+                    responseCode = "401",
+                    description = "Authentication is required or token is invalid",
+                    content = @Content(
+                            mediaType = "application/json",
+                            schema = @Schema(implementation = ErrorResponseDTO.class)
+                    )
+            ),
+            @ApiResponse(
+                    responseCode = "403",
+                    description = "Access denied: insufficient permissions",
+                    content = @Content(
+                            mediaType = "application/json",
+                            schema = @Schema(implementation = ErrorResponseDTO.class)
+                    )
+            )
+    })
+    public ResponseEntity<List<UserResponseDTO>> getRegisteredClients() {
+        return ResponseEntity.ok(userService.getRegisteredClients());
     }
 }

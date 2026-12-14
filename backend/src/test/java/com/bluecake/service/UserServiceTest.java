@@ -18,12 +18,14 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -489,6 +491,71 @@ class UserServiceTest {
         );
 
         verifyNoInteractions(userRepository);
+    }
+
+    @Test
+    void shouldReturnRegisteredClientsOrderedAndMappedWithoutExposingPassword() {
+        User firstClient = buildStoredUser(
+                10L,
+                "Laura",
+                "Torres",
+                "laura@example.com",
+                "$2a$10$encodedClientOneHash",
+                "3001234567",
+                Role.CLIENT
+        );
+        User secondClient = buildStoredUser(
+                12L,
+                "Carlos",
+                "Ruiz",
+                "carlos@example.com",
+                "$2a$10$encodedClientTwoHash",
+                "3015556677",
+                Role.CLIENT
+        );
+
+        when(userRepository.findByRoleOrderByIdAsc(Role.CLIENT))
+                .thenReturn(List.of(firstClient, secondClient));
+
+        List<UserResponseDTO> clients = userService.getRegisteredClients();
+
+        assertNotNull(clients);
+        assertEquals(2, clients.size());
+
+        UserResponseDTO firstDto = clients.get(0);
+        assertEquals(10L, firstDto.getId());
+        assertEquals("Laura", firstDto.getFirstName());
+        assertEquals("Torres", firstDto.getLastName());
+        assertEquals("laura@example.com", firstDto.getEmail());
+        assertEquals("3001234567", firstDto.getPhone());
+        assertEquals(Role.CLIENT, firstDto.getRole());
+
+        UserResponseDTO secondDto = clients.get(1);
+        assertEquals(12L, secondDto.getId());
+        assertEquals("Carlos", secondDto.getFirstName());
+        assertEquals("Ruiz", secondDto.getLastName());
+        assertEquals("carlos@example.com", secondDto.getEmail());
+        assertEquals("3015556677", secondDto.getPhone());
+        assertEquals(Role.CLIENT, secondDto.getRole());
+
+        verify(userRepository).findByRoleOrderByIdAsc(Role.CLIENT);
+        verify(userRepository, never()).findByRoleOrderByIdAsc(Role.ADMIN);
+        verify(userRepository, never()).findAll();
+        verifyNoInteractions(currentUserProvider);
+    }
+
+    @Test
+    void shouldReturnEmptyListWhenNoRegisteredClientsExist() {
+        when(userRepository.findByRoleOrderByIdAsc(Role.CLIENT)).thenReturn(List.of());
+
+        List<UserResponseDTO> clients = userService.getRegisteredClients();
+
+        assertNotNull(clients);
+        assertTrue(clients.isEmpty());
+
+        verify(userRepository).findByRoleOrderByIdAsc(Role.CLIENT);
+        verify(userRepository, never()).findByRoleOrderByIdAsc(Role.ADMIN);
+        verifyNoInteractions(currentUserProvider);
     }
 
     private User buildStoredUser(
