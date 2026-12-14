@@ -2,6 +2,7 @@ package com.bluecake.controller;
 
 import com.bluecake.dto.common.ActiveStatusRequestDTO;
 import com.bluecake.dto.common.ErrorResponseDTO;
+import com.bluecake.dto.product.ProductDetailResponseDTO;
 import com.bluecake.dto.product.ProductRequestDTO;
 import com.bluecake.dto.product.ProductResponseDTO;
 import com.bluecake.dto.product.ProductSummaryResponseDTO;
@@ -39,6 +40,18 @@ public class ProductController {
     public List<ProductSummaryResponseDTO> listCatalog(@RequestParam(required = false) @Positive Long categoryId,
                                                        @RequestParam(required = false) String name) {
         return productService.listCatalog(categoryId, name);
+    }
+
+    @GetMapping("/products/{id}")
+    @SecurityRequirements
+    @Operation(summary = "Get an active product with its active variants and availability")
+    @ApiResponse(responseCode = "200", description = "Public product details")
+    @ApiResponse(responseCode = "400", description = "Invalid product ID",
+            content = @Content(schema = @Schema(implementation = ErrorResponseDTO.class)))
+    @ApiResponse(responseCode = "404", description = "Product not found or inactive",
+            content = @Content(schema = @Schema(implementation = ErrorResponseDTO.class)))
+    public ProductDetailResponseDTO getPublicDetail(@PathVariable @Positive Long id) {
+        return productService.getPublicDetail(id);
     }
 
     @GetMapping("/admin/products")

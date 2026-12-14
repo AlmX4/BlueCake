@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Detalle del postre | BlueCake</title>
+    <link rel="stylesheet" href="../css/base.css">
+    <link rel="stylesheet" href="../css/components.css">
+    <link rel="stylesheet" href="../css/store.css">
+</head>
+<body>
+    <header id="store-header"></header>
+    <main class="store-main">
+        <p><a href="../index.html">Volver al catálogo</a></p>
+        <h1 id="product-name">Detalle del postre</h1>
+        <noscript><p>Activa JavaScript para consultar las variantes del postre.</p></noscript>
+        <p id="load-feedback" class="message" role="status" hidden></p>
+        <button id="retry-product" class="button button--secondary" type="button" hidden>Volver a intentar</button>
+        <article class="card product-detail" id="product-detail" hidden>
+            <div class="product-image" id="product-image"></div>
+            <div>
+                <p id="product-category"></p>
+                <p id="product-description" class="product-description"></p>
+                <form id="product-variant-form" method="post">
+                    <div class="form-field" id="variant-field" hidden>
+                        <label for="product-variant">Presentación</label>
+                        <select id="product-variant" name="variantId" required></select>
+                    </div>
+                    <p id="variant-price" hidden></p>
+                    <p id="variant-availability" role="status"></p>
+                    <div class="form-field" id="quantity-field" hidden>
+                        <label for="product-quantity">Cantidad</label>
+                        <input id="product-quantity" name="quantity" type="number" min="1" step="1" value="1" required>
+                    </div>
+                    <button id="add-to-cart" class="button" type="submit" disabled hidden>Agregar al carrito</button>
+                    <a id="login-to-purchase" class="button" href="login.html" hidden>Inicia sesión para comprar</a>
+                </form>
+                <p id="cart-feedback" class="message" role="status" hidden></p>
+            </div>
+        </article>
+    </main>
+    <footer id="store-footer"></footer>
+    <script type="module" src="../js/store/product.js"></script>
+</body>
+</html>

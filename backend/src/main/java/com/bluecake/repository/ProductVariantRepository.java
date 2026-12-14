@@ -18,6 +18,9 @@ public interface ProductVariantRepository extends JpaRepository<ProductVariant, 
     List<ProductVariant> findAllByProductIdOrderByIdAsc(Long productId);
 
     @EntityGraph(attributePaths = {"product", "recipeDetails.ingredient"})
+    List<ProductVariant> findAllByProductIdAndActiveTrueOrderByIdAsc(Long productId);
+
+    @EntityGraph(attributePaths = {"product", "recipeDetails.ingredient"})
     List<ProductVariant> findAllByProductIdInAndActiveTrue(Collection<Long> productIds);
 
     @Override

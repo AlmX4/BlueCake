@@ -140,3 +140,37 @@
         align-items: end;
     }
 }
+
+.product-detail {
+    display: grid;
+    gap: var(--space-6);
+}
+
+.product-detail > div {
+    min-width: 0;
+}
+
+.product-image img {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 16 / 10;
+    object-fit: cover;
+    border-radius: var(--radius);
+}
+
+.product-description {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.product-detail #cart-feedback {
+    margin-block: var(--space-3) 0;
+}
+
+@media (min-width: 768px) {
+    .product-detail {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        align-items: start;
+    }
+}
