@@ -230,6 +230,17 @@ class RoleAccessSecurityIntegrationTest {
 
     @Test
     void shouldRestrictAdminRoutesToAdminRoleOnly() throws Exception {
+        when(userService.getRegisteredClients()).thenReturn(List.of(
+                new UserResponseDTO(
+                        10L,
+                        "Laura",
+                        "Torres",
+                        "laura@example.com",
+                        "3001234567",
+                        Role.CLIENT
+                )
+        ));
+
         mockMvc.perform(get("/api/admin/users"))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.status").value(401))
@@ -250,7 +261,15 @@ class RoleAccessSecurityIntegrationTest {
         mockMvc.perform(get("/api/admin/users")
                         .header("Authorization", "Bearer " + adminToken))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.route").value("admin-users"));
+                .andExpect(jsonPath("$").isArray())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].id").value(10))
+                .andExpect(jsonPath("$[0].firstName").value("Laura"))
+                .andExpect(jsonPath("$[0].lastName").value("Torres"))
+                .andExpect(jsonPath("$[0].email").value("laura@example.com"))
+                .andExpect(jsonPath("$[0].phone").value("3001234567"))
+                .andExpect(jsonPath("$[0].role").value("CLIENT"))
+                .andExpect(jsonPath("$[0].password").doesNotExist());
 
         mockMvc.perform(get("/api/admin/reports/summary")
                         .header("Authorization", "Bearer " + adminToken))
@@ -446,11 +465,6 @@ class RoleAccessSecurityIntegrationTest {
         @GetMapping("/api/addresses")
         Map<String, Object> clientAddresses() {
             return Map.of("route", "client-addresses");
-        }
-
-        @GetMapping("/api/admin/users")
-        Map<String, Object> adminUsers() {
-            return Map.of("route", "admin-users");
         }
 
         @GetMapping("/api/admin/reports/summary")

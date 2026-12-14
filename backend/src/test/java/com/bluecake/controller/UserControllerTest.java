@@ -30,9 +30,12 @@ import org.springframework.test.web.servlet.MockMvc;
 import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
 import java.util.Date;
+import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -41,6 +44,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -59,6 +63,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class UserControllerTest {
 
     private static final String AUTH_REQUIRED_MSG = "Authentication is required or token is invalid";
+    private static final String ACCESS_DENIED_MSG = "Access denied: insufficient permissions";
 
     @Autowired
     private MockMvc mockMvc;
@@ -361,6 +366,123 @@ class UserControllerTest {
                 .andExpect(jsonPath("$.id").value(10))
                 .andExpect(jsonPath("$.email").value("laura.nueva@example.com"))
                 .andExpect(jsonPath("$.role").value("CLIENT"));
+    }
+
+    @Test
+    void shouldListRegisteredClientsForAuthenticatedAdminWithoutSensitiveFields() throws Exception {
+        User secondClient = buildUser(
+                12L,
+                "Carlos",
+                "Ruiz",
+                "carlos@example.com",
+                "$2a$10$secondClientPasswordHash",
+                "3015556677",
+                Role.CLIENT
+        );
+
+        when(userRepository.findByRoleOrderByIdAsc(Role.CLIENT))
+                .thenReturn(List.of(clientUser, secondClient));
+
+        mockMvc.perform(get("/api/admin/users")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$").isArray())
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0].id").value(10))
+                .andExpect(jsonPath("$[0].firstName").value("Laura"))
+                .andExpect(jsonPath("$[0].lastName").value("Torres"))
+                .andExpect(jsonPath("$[0].email").value("laura@example.com"))
+                .andExpect(jsonPath("$[0].phone").value("3001234567"))
+                .andExpect(jsonPath("$[0].role").value("CLIENT"))
+                .andExpect(jsonPath("$[0].password").doesNotExist())
+                .andExpect(jsonPath("$[0].passwordHash").doesNotExist())
+                .andExpect(jsonPath("$[0].hash").doesNotExist())
+                .andExpect(jsonPath("$[0].token").doesNotExist())
+                .andExpect(jsonPath("$[1].id").value(12))
+                .andExpect(jsonPath("$[1].firstName").value("Carlos"))
+                .andExpect(jsonPath("$[1].lastName").value("Ruiz"))
+                .andExpect(jsonPath("$[1].email").value("carlos@example.com"))
+                .andExpect(jsonPath("$[1].phone").value("3015556677"))
+                .andExpect(jsonPath("$[1].role").value("CLIENT"))
+                .andExpect(jsonPath("$[1].password").doesNotExist())
+                .andExpect(jsonPath("$[1].passwordHash").doesNotExist())
+                .andExpect(jsonPath("$[1].hash").doesNotExist())
+                .andExpect(jsonPath("$[1].token").doesNotExist())
+                .andExpect(content().string(not(containsString("$2a$10$"))))
+                .andExpect(content().string(not(containsString("ADMIN"))));
+
+        verify(userRepository).findByRoleOrderByIdAsc(Role.CLIENT);
+        verify(userRepository, never()).findByRoleOrderByIdAsc(Role.ADMIN);
+    }
+
+    @Test
+    void shouldReturnEmptyArrayForAuthenticatedAdminWhenNoClientsExist() throws Exception {
+        when(userRepository.findByRoleOrderByIdAsc(Role.CLIENT)).thenReturn(List.of());
+
+        mockMvc.perform(get("/api/admin/users")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(content().json("[]"))
+                .andExpect(jsonPath("$").isArray())
+                .andExpect(jsonPath("$.length()").value(0));
+
+        verify(userRepository).findByRoleOrderByIdAsc(Role.CLIENT);
+    }
+
+    @Test
+    void shouldAcceptLowercaseBearerPrefixOnAdminUsersEndpoint() throws Exception {
+        when(userRepository.findByRoleOrderByIdAsc(Role.CLIENT)).thenReturn(List.of(clientUser));
+
+        mockMvc.perform(get("/api/admin/users")
+                        .header("Authorization", "bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$").isArray())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].id").value(10))
+                .andExpect(jsonPath("$[0].email").value("laura@example.com"))
+                .andExpect(jsonPath("$[0].role").value("CLIENT"))
+                .andExpect(jsonPath("$[0].password").doesNotExist());
+    }
+
+    @Test
+    void shouldReturn403WhenAuthenticatedClientRequestsAdminUsers() throws Exception {
+        mockMvc.perform(get("/api/admin/users")
+                        .header("Authorization", "Bearer " + clientToken))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status").value(403))
+                .andExpect(jsonPath("$.message").value(ACCESS_DENIED_MSG));
+
+        verify(userRepository, never()).findByRoleOrderByIdAsc(any());
+    }
+
+    @Test
+    void shouldReturn401OnAdminUsersForMissingMalformedExpiredAndWithoutExpTokens() throws Exception {
+        mockMvc.perform(get("/api/admin/users"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401))
+                .andExpect(jsonPath("$.message").value(AUTH_REQUIRED_MSG));
+
+        mockMvc.perform(get("/api/admin/users")
+                        .header("Authorization", "Bearer invalid.jwt.token"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401))
+                .andExpect(jsonPath("$.message").value(AUTH_REQUIRED_MSG));
+
+        String expiredAdminToken = buildExpiredToken("admin@bluecake.local", 1L, Role.ADMIN.name());
+        mockMvc.perform(get("/api/admin/users")
+                        .header("Authorization", "Bearer " + expiredAdminToken))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401))
+                .andExpect(jsonPath("$.message").value(AUTH_REQUIRED_MSG));
+
+        String adminTokenWithoutExp = buildTokenWithoutExpiration("admin@bluecake.local", 1L, Role.ADMIN.name());
+        mockMvc.perform(get("/api/admin/users")
+                        .header("Authorization", "Bearer " + adminTokenWithoutExp))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401))
+                .andExpect(jsonPath("$.message").value(AUTH_REQUIRED_MSG));
+
+        verify(userRepository, never()).findByRoleOrderByIdAsc(any());
     }
 
     private UpdateProfileRequestDTO buildValidUpdateRequest() {
