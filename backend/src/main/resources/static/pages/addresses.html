@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mis direcciones | BlueCake</title>
+    <link rel="stylesheet" href="../css/base.css">
+    <link rel="stylesheet" href="../css/components.css">
+    <link rel="stylesheet" href="../css/store.css">
+</head>
+<body>
+    <header id="store-header"></header>
+
+    <main class="store-main">
+        <div class="addresses-header">
+            <h1>Mis direcciones</h1>
+            <p class="auth-subtitle">Registra y administra tus direcciones de entrega para pedidos a domicilio en Cúcuta.</p>
+        </div>
+
+        <noscript>
+            <p class="message message--error">Activa JavaScript para consultar y gestionar tus direcciones de entrega en BlueCake.</p>
+        </noscript>
+
+        <section id="access-error" class="card addresses-access" aria-labelledby="access-error-title" hidden>
+            <h2 id="access-error-title">Acceso restringido</h2>
+            <p class="message message--error">La gestión de direcciones es exclusiva para cuentas de cliente.</p>
+            <div class="addresses-access__actions">
+                <a id="access-admin-link" class="button" href="../admin/index.html">Ir al panel de administración</a>
+                <a id="access-catalog-link" class="button button--secondary" href="../index.html">Ir al catálogo</a>
+            </div>
+        </section>
+
+        <div id="addresses-management" hidden>
+            <p id="addresses-status" class="message" role="status" aria-live="polite" hidden></p>
+            <p id="addresses-error" class="message" role="alert" aria-live="polite" hidden></p>
+
+            <div class="addresses-layout">
+                <section class="card addresses-form-card" aria-labelledby="address-form-heading">
+                    <h2 id="address-form-heading">Nueva dirección</h2>
+
+                    <form id="address-form" method="post" novalidate>
+                        <div class="form-field">
+                            <label for="streetAddress">Dirección</label>
+                            <input
+                                id="streetAddress"
+                                name="streetAddress"
+                                type="text"
+                                maxlength="200"
+                                required
+                                autocomplete="street-address"
+                            >
+                        </div>
+
+                        <div class="form-field">
+                            <label for="neighborhood">Barrio</label>
+                            <input
+                                id="neighborhood"
+                                name="neighborhood"
+                                type="text"
+                                maxlength="100"
+                                required
+                            >
+                        </div>
+
+                        <div class="addresses-coverage" role="group" aria-labelledby="city-coverage-label" aria-describedby="city-coverage-hint">
+                            <dl class="addresses-coverage__meta">
+                                <dt id="city-coverage-label" class="addresses-coverage__label">Ciudad de cobertura</dt>
+                                <dd class="addresses-coverage__value">Cúcuta</dd>
+                            </dl>
+                            <small id="city-coverage-hint" class="form-hint">Cobertura fija de domicilios en Cúcuta. La ciudad se asigna automáticamente.</small>
+                        </div>
+
+                        <div class="form-field">
+                            <label for="reference">Referencia complementaria (opcional)</label>
+                            <textarea
+                                id="reference"
+                                name="reference"
+                                maxlength="255"
+                                rows="3"
+                            ></textarea>
+                        </div>
+
+                        <div class="form-actions addresses-form-actions">
+                            <button id="address-submit" class="button" type="submit" disabled>Guardar dirección</button>
+                            <button id="address-cancel" class="button button--secondary" type="button" hidden>Cancelar edición</button>
+                        </div>
+                    </form>
+                </section>
+
+                <section class="card addresses-list-card" aria-labelledby="address-list-heading">
+                    <div class="addresses-list-header">
+                        <h2 id="address-list-heading">Mis direcciones registradas</h2>
+                        <button id="reload-addresses" class="button button--secondary" type="button">Recargar lista</button>
+                    </div>
+
+                    <p id="addresses-list-status" class="addresses-list-status" role="status" aria-live="polite"></p>
+                    <ul id="addresses-list" class="addresses-list" hidden></ul>
+                </section>
+            </div>
+        </div>
+    </main>
+
+    <footer id="store-footer"></footer>
+
+    <script type="module" src="../js/store/addresses.js"></script>
+</body>
+</html>
