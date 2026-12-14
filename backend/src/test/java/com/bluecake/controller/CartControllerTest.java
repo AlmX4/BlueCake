@@ -49,7 +49,10 @@ import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -288,6 +291,245 @@ class CartControllerTest {
                         .content("{\"variantId\":101,\"quantity\":5}"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.status").value(409));
+    }
+
+    @Test
+    void shouldGetCartForClientWithBearerAndLowercaseBearerIncludingLockedAndEmptyStates() throws Exception {
+        when(cartRepository.findByUserId(10L)).thenReturn(Optional.of(cart));
+        when(orderRepository.findFirstByUserIdAndStatusOrderByIdAsc(10L, OrderStatus.PENDING))
+                .thenReturn(Optional.empty());
+        when(cartItemRepository.findByCartIdOrderByIdAsc(100L)).thenReturn(List.of());
+
+        mockMvc.perform(get("/api/cart").header("Authorization", "Bearer " + clientToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(100))
+                .andExpect(jsonPath("$.items.length()").value(0))
+                .andExpect(jsonPath("$.subtotal").value(0.00))
+                .andExpect(jsonPath("$.locked").value(false))
+                .andExpect(jsonPath("$.pendingOrderId").value(nullValue()))
+                .andExpect(jsonPath("$.available").value(false));
+
+        CartItem existing = cartItem(500L, cart, variant, 2);
+        Order pendingOrder = new Order();
+        ReflectionTestUtils.setField(pendingOrder, "id", 91L);
+        pendingOrder.setStatus(OrderStatus.PENDING);
+
+        when(orderRepository.findFirstByUserIdAndStatusOrderByIdAsc(10L, OrderStatus.PENDING))
+                .thenReturn(Optional.of(pendingOrder));
+        when(cartItemRepository.findByCartIdOrderByIdAsc(100L)).thenReturn(List.of(existing));
+
+        mockMvc.perform(get("/api/cart").header("Authorization", "bearer " + clientToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(100))
+                .andExpect(jsonPath("$.items.length()").value(1))
+                .andExpect(jsonPath("$.items[0].id").value(500))
+                .andExpect(jsonPath("$.items[0].quantity").value(2))
+                .andExpect(jsonPath("$.items[0].unitPrice").value(55000.00))
+                .andExpect(jsonPath("$.items[0].subtotal").value(110000.00))
+                .andExpect(jsonPath("$.subtotal").value(110000.00))
+                .andExpect(jsonPath("$.locked").value(true))
+                .andExpect(jsonPath("$.pendingOrderId").value(91))
+                .andExpect(jsonPath("$.available").value(true));
+    }
+
+    @Test
+    void shouldUpdateAndDeleteCartItemWithBearerAndLowercaseBearer() throws Exception {
+        CartItem existing = cartItem(500L, cart, variant, 2);
+
+        when(cartRepository.findByUserIdForUpdate(10L)).thenReturn(Optional.of(cart));
+        when(orderRepository.findFirstByUserIdAndStatusOrderByIdAsc(10L, OrderStatus.PENDING))
+                .thenReturn(Optional.empty());
+        when(cartItemRepository.findByCartIdOrderByIdAsc(100L)).thenReturn(List.of(existing));
+        when(cartItemRepository.saveAndFlush(existing)).thenReturn(existing);
+
+        mockMvc.perform(put("/api/cart/items/500")
+                        .header("Authorization", "Bearer " + clientToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"quantity\":3}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(100))
+                .andExpect(jsonPath("$.items[0].id").value(500))
+                .andExpect(jsonPath("$.items[0].quantity").value(3))
+                .andExpect(jsonPath("$.items[0].subtotal").value(165000.00))
+                .andExpect(jsonPath("$.subtotal").value(165000.00))
+                .andExpect(jsonPath("$.locked").value(false))
+                .andExpect(jsonPath("$.pendingOrderId").value(nullValue()))
+                .andExpect(jsonPath("$.available").value(true));
+
+        mockMvc.perform(delete("/api/cart/items/500")
+                        .header("Authorization", "bearer " + clientToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(100))
+                .andExpect(jsonPath("$.items.length()").value(0))
+                .andExpect(jsonPath("$.subtotal").value(0.00))
+                .andExpect(jsonPath("$.locked").value(false))
+                .andExpect(jsonPath("$.pendingOrderId").value(nullValue()))
+                .andExpect(jsonPath("$.available").value(false));
+    }
+
+    @Test
+    void shouldReturn401ForGetPutDeleteWithMissingTamperedExpiredAndNoExpJwt() throws Exception {
+        SecretKey key = Keys.hmacShaKeyFor(jwtSecret.getBytes(StandardCharsets.UTF_8));
+        String expired = Jwts.builder()
+                .subject("laura@example.com")
+                .claim("userId", 10L)
+                .claim("role", "CLIENT")
+                .issuedAt(new Date(System.currentTimeMillis() - 120_000L))
+                .expiration(new Date(System.currentTimeMillis() - 60_000L))
+                .signWith(key, Jwts.SIG.HS256)
+                .compact();
+        String noExp = Jwts.builder()
+                .subject("laura@example.com")
+                .claim("userId", 10L)
+                .claim("role", "CLIENT")
+                .issuedAt(new Date())
+                .signWith(key, Jwts.SIG.HS256)
+                .compact();
+        String tampered = clientToken.substring(0, clientToken.length() - 2) + "xx";
+        List<String> badHeaders = List.of("", "Bearer " + tampered, "Bearer " + expired, "Bearer " + noExp);
+
+        for (String header : badHeaders) {
+            var getReq = get("/api/cart");
+            var putReq = put("/api/cart/items/500").contentType(MediaType.APPLICATION_JSON).content("{\"quantity\":2}");
+            var delReq = delete("/api/cart/items/500");
+            if (!header.isEmpty()) {
+                getReq.header("Authorization", header);
+                putReq.header("Authorization", header);
+                delReq.header("Authorization", header);
+            }
+            mockMvc.perform(getReq).andExpect(status().isUnauthorized()).andExpect(jsonPath("$.status").value(401));
+            mockMvc.perform(putReq).andExpect(status().isUnauthorized()).andExpect(jsonPath("$.status").value(401));
+            mockMvc.perform(delReq).andExpect(status().isUnauthorized()).andExpect(jsonPath("$.status").value(401));
+        }
+    }
+
+    @Test
+    void shouldReturn403ForAdminAndCrossClientOwnershipOnGetPutDelete() throws Exception {
+        mockMvc.perform(get("/api/cart").header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status").value(403));
+        mockMvc.perform(put("/api/cart/items/500")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"quantity\":2}"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status").value(403));
+        mockMvc.perform(delete("/api/cart/items/500").header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status").value(403));
+
+        Cart otherCart = new Cart();
+        ReflectionTestUtils.setField(otherCart, "id", 200L);
+        CartItem otherItem = cartItem(999L, otherCart, variant, 1);
+
+        when(cartRepository.findByUserIdForUpdate(10L)).thenReturn(Optional.of(cart));
+        when(orderRepository.findFirstByUserIdAndStatusOrderByIdAsc(10L, OrderStatus.PENDING))
+                .thenReturn(Optional.empty());
+        when(cartItemRepository.findByCartIdOrderByIdAsc(100L)).thenReturn(List.of());
+        when(cartItemRepository.findById(999L)).thenReturn(Optional.of(otherItem));
+
+        mockMvc.perform(put("/api/cart/items/999")
+                        .header("Authorization", "Bearer " + clientToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"quantity\":2}"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status").value(403));
+
+        mockMvc.perform(delete("/api/cart/items/999").header("Authorization", "Bearer " + clientToken))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status").value(403));
+    }
+
+    @Test
+    void shouldReturn400ForInvalidIdsAndBodiesOnPutAndDelete() throws Exception {
+        for (String badId : List.of("0", "-1", "abc")) {
+            mockMvc.perform(put("/api/cart/items/" + badId)
+                            .header("Authorization", "Bearer " + clientToken)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"quantity\":2}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.status").value(400));
+
+            mockMvc.perform(delete("/api/cart/items/" + badId)
+                            .header("Authorization", "Bearer " + clientToken))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.status").value(400));
+        }
+
+        List<String> badBodies = List.of(
+                "{}",
+                "{\"quantity\":null}",
+                "{\"quantity\":0}",
+                "{\"quantity\":-2}",
+                "{\"quantity\":1.5}",
+                "{\"quantity\":\"dos\"}",
+                "{\"quantity\":999999999999}",
+                "{invalid"
+        );
+        for (String payload : badBodies) {
+            mockMvc.perform(put("/api/cart/items/500")
+                            .header("Authorization", "Bearer " + clientToken)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(payload))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.status").value(400));
+        }
+    }
+
+    @Test
+    void shouldReturn404And409OnGetPutDeleteAndRejectDeleteAllCartItems() throws Exception {
+        when(cartRepository.findByUserId(10L)).thenReturn(Optional.empty());
+        mockMvc.perform(get("/api/cart").header("Authorization", "Bearer " + clientToken))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.status").value(404));
+
+        when(cartRepository.findByUserIdForUpdate(10L)).thenReturn(Optional.of(cart));
+        when(orderRepository.findFirstByUserIdAndStatusOrderByIdAsc(10L, OrderStatus.PENDING))
+                .thenReturn(Optional.empty());
+        when(cartItemRepository.findByCartIdOrderByIdAsc(100L)).thenReturn(List.of());
+        when(cartItemRepository.findById(777L)).thenReturn(Optional.empty());
+
+        mockMvc.perform(put("/api/cart/items/777")
+                        .header("Authorization", "Bearer " + clientToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"quantity\":2}"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.status").value(404));
+
+        mockMvc.perform(delete("/api/cart/items/777").header("Authorization", "Bearer " + clientToken))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.status").value(404));
+
+        Order pendingOrder = new Order();
+        ReflectionTestUtils.setField(pendingOrder, "id", 88L);
+        pendingOrder.setStatus(OrderStatus.PENDING);
+        when(orderRepository.findFirstByUserIdAndStatusOrderByIdAsc(10L, OrderStatus.PENDING))
+                .thenReturn(Optional.of(pendingOrder));
+
+        mockMvc.perform(put("/api/cart/items/500")
+                        .header("Authorization", "Bearer " + clientToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"quantity\":2}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.status").value(409));
+
+        mockMvc.perform(delete("/api/cart/items/500").header("Authorization", "Bearer " + clientToken))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.status").value(409));
+
+        // Issue #24 boundary: DELETE /api/cart/items is NOT implemented in Issue #23
+        mockMvc.perform(delete("/api/cart/items").header("Authorization", "Bearer " + clientToken))
+                .andExpect(status().isMethodNotAllowed())
+                .andExpect(jsonPath("$.status").value(405));
+    }
+
+    private CartItem cartItem(Long id, Cart targetCart, ProductVariant targetVariant, int quantity) {
+        CartItem item = new CartItem();
+        ReflectionTestUtils.setField(item, "id", id);
+        item.setProductVariant(targetVariant);
+        item.setQuantity(quantity);
+        targetCart.addItem(item);
+        return item;
     }
 
     private User user(Long id, String email, Role role) {

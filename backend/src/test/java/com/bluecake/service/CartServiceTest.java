@@ -2,6 +2,7 @@ package com.bluecake.service;
 
 import com.bluecake.dto.cart.AddCartItemRequestDTO;
 import com.bluecake.dto.cart.CartResponseDTO;
+import com.bluecake.dto.cart.UpdateCartItemRequestDTO;
 import com.bluecake.entity.Cart;
 import com.bluecake.entity.CartItem;
 import com.bluecake.entity.Order;
@@ -24,6 +25,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.math.BigDecimal;
@@ -262,6 +264,281 @@ class CartServiceTest {
         assertFalse(response.locked());
         assertNull(response.pendingOrderId());
         assertFalse(response.available());
+    }
+
+    @Test
+    void shouldReturnEmptyCartWithZeroSubtotalAndAvailableFalse() {
+        when(currentUserProvider.getCurrentUserId()).thenReturn(10L);
+        when(cartRepository.findByUserId(10L)).thenReturn(Optional.of(cart));
+        when(orderRepository.findFirstByUserIdAndStatusOrderByIdAsc(10L, OrderStatus.PENDING))
+                .thenReturn(Optional.empty());
+        when(cartItemRepository.findByCartIdOrderByIdAsc(100L)).thenReturn(List.of());
+
+        CartResponseDTO response = cartService.getCart();
+
+        assertEquals(100L, response.id());
+        assertTrue(response.items().isEmpty());
+        assertEquals(new BigDecimal("0.00"), response.subtotal());
+        assertFalse(response.locked());
+        assertNull(response.pendingOrderId());
+        assertFalse(response.available());
+        verifyNoInteractions(inventoryService);
+    }
+
+    @Test
+    void shouldReturnPopulatedCartWithCurrentPricesAndAvailableTrue() {
+        CartItem item1 = cartItem(50L, cart, variant1, 2);
+        CartItem item2 = cartItem(51L, cart, variant2, 1);
+
+        when(currentUserProvider.getCurrentUserId()).thenReturn(10L);
+        when(cartRepository.findByUserId(10L)).thenReturn(Optional.of(cart));
+        when(orderRepository.findFirstByUserIdAndStatusOrderByIdAsc(10L, OrderStatus.PENDING))
+                .thenReturn(Optional.empty());
+        when(cartItemRepository.findByCartIdOrderByIdAsc(100L)).thenReturn(List.of(item1, item2));
+
+        CartResponseDTO response = cartService.getCart();
+
+        verify(inventoryService).validateAvailability(Map.of(101L, 2, 102L, 1));
+        assertEquals(100L, response.id());
+        assertEquals(2, response.items().size());
+        assertEquals(new BigDecimal("55000.50"), response.items().get(0).unitPrice());
+        assertEquals(new BigDecimal("110001.00"), response.items().get(0).subtotal());
+        assertEquals(new BigDecimal("72000.25"), response.items().get(1).unitPrice());
+        assertEquals(new BigDecimal("72000.25"), response.items().get(1).subtotal());
+        assertEquals(new BigDecimal("182001.25"), response.subtotal());
+        assertFalse(response.locked());
+        assertNull(response.pendingOrderId());
+        assertTrue(response.available());
+    }
+
+    @Test
+    void shouldReturnLockedCartWithOrthogonalAvailabilityWhenPendingOrderExists() {
+        CartItem item = cartItem(50L, cart, variant1, 2);
+        Order pendingOrder = new Order();
+        ReflectionTestUtils.setField(pendingOrder, "id", 77L);
+        pendingOrder.setStatus(OrderStatus.PENDING);
+
+        when(currentUserProvider.getCurrentUserId()).thenReturn(10L);
+        when(cartRepository.findByUserId(10L)).thenReturn(Optional.of(cart));
+        when(orderRepository.findFirstByUserIdAndStatusOrderByIdAsc(10L, OrderStatus.PENDING))
+                .thenReturn(Optional.of(pendingOrder));
+        when(cartItemRepository.findByCartIdOrderByIdAsc(100L)).thenReturn(List.of(item));
+
+        CartResponseDTO availableResponse = cartService.getCart();
+        assertTrue(availableResponse.locked());
+        assertEquals(77L, availableResponse.pendingOrderId());
+        assertTrue(availableResponse.available());
+
+        doThrow(new ConflictException("Insufficient ingredient stock for the requested quantities"))
+                .when(inventoryService).validateAvailability(Map.of(101L, 2));
+
+        CartResponseDTO unavailableResponse = cartService.getCart();
+        assertTrue(unavailableResponse.locked());
+        assertEquals(77L, unavailableResponse.pendingOrderId());
+        assertFalse(unavailableResponse.available());
+    }
+
+    @Test
+    void shouldThrowNotFoundOnGetCartWhenCartMissing() {
+        when(currentUserProvider.getCurrentUserId()).thenReturn(10L);
+        when(cartRepository.findByUserId(10L)).thenReturn(Optional.empty());
+
+        ResourceNotFoundException ex = assertThrows(ResourceNotFoundException.class, () -> cartService.getCart());
+        assertEquals("Cart not found", ex.getMessage());
+        verifyNoInteractions(orderRepository, cartItemRepository, inventoryService);
+    }
+
+    @Test
+    void shouldUpdateItemQuantityAndValidateProjectedCartQuantities() {
+        CartItem item1 = cartItem(50L, cart, variant1, 2);
+        CartItem item2 = cartItem(51L, cart, variant2, 1);
+
+        when(currentUserProvider.getCurrentUserId()).thenReturn(10L);
+        when(cartRepository.findByUserIdForUpdate(10L)).thenReturn(Optional.of(cart));
+        when(orderRepository.findFirstByUserIdAndStatusOrderByIdAsc(10L, OrderStatus.PENDING))
+                .thenReturn(Optional.empty());
+        when(cartItemRepository.findByCartIdOrderByIdAsc(100L)).thenReturn(List.of(item1, item2));
+        when(cartItemRepository.saveAndFlush(item1)).thenReturn(item1);
+
+        CartResponseDTO response = cartService.updateItem(50L, new UpdateCartItemRequestDTO(4));
+
+        verify(inventoryService).validateAvailability(Map.of(101L, 4, 102L, 1));
+        verify(cartItemRepository).saveAndFlush(item1);
+        assertEquals(4, item1.getQuantity());
+        assertEquals(new BigDecimal("220002.00"), response.items().get(0).subtotal());
+        assertEquals(new BigDecimal("292002.25"), response.subtotal());
+        assertFalse(response.locked());
+        assertNull(response.pendingOrderId());
+        assertTrue(response.available());
+    }
+
+    @Test
+    void shouldRejectInvalidUpdateInputsBeforeTouchingRepositories() {
+        assertThrows(BadRequestException.class, () -> cartService.updateItem(null, new UpdateCartItemRequestDTO(1)));
+        assertThrows(BadRequestException.class, () -> cartService.updateItem(0L, new UpdateCartItemRequestDTO(1)));
+        assertThrows(BadRequestException.class, () -> cartService.updateItem(-5L, new UpdateCartItemRequestDTO(1)));
+        assertThrows(BadRequestException.class, () -> cartService.updateItem(50L, null));
+        assertThrows(BadRequestException.class, () -> cartService.updateItem(50L, new UpdateCartItemRequestDTO(null)));
+        assertThrows(BadRequestException.class, () -> cartService.updateItem(50L, new UpdateCartItemRequestDTO(0)));
+        assertThrows(BadRequestException.class, () -> cartService.updateItem(50L, new UpdateCartItemRequestDTO(-3)));
+
+        verifyNoInteractions(
+                currentUserProvider,
+                cartRepository,
+                cartItemRepository,
+                orderRepository,
+                productVariantRepository,
+                inventoryService);
+    }
+
+    @Test
+    void shouldRejectUpdateItemWhenLockedByPendingOrder() {
+        Order pendingOrder = new Order();
+        ReflectionTestUtils.setField(pendingOrder, "id", 77L);
+        pendingOrder.setStatus(OrderStatus.PENDING);
+
+        when(currentUserProvider.getCurrentUserId()).thenReturn(10L);
+        when(cartRepository.findByUserIdForUpdate(10L)).thenReturn(Optional.of(cart));
+        when(orderRepository.findFirstByUserIdAndStatusOrderByIdAsc(10L, OrderStatus.PENDING))
+                .thenReturn(Optional.of(pendingOrder));
+
+        ConflictException ex = assertThrows(ConflictException.class,
+                () -> cartService.updateItem(50L, new UpdateCartItemRequestDTO(2)));
+
+        assertEquals("Cart cannot be modified while a pending order exists", ex.getMessage());
+        verifyNoInteractions(cartItemRepository, inventoryService);
+    }
+
+    @Test
+    void shouldReturn403WhenUpdatingAnotherClientsCartItemAnd404WhenMissing() {
+        Cart otherCart = new Cart();
+        ReflectionTestUtils.setField(otherCart, "id", 200L);
+        CartItem otherItem = cartItem(99L, otherCart, variant1, 1);
+
+        when(currentUserProvider.getCurrentUserId()).thenReturn(10L);
+        when(cartRepository.findByUserIdForUpdate(10L)).thenReturn(Optional.of(cart));
+        when(orderRepository.findFirstByUserIdAndStatusOrderByIdAsc(10L, OrderStatus.PENDING))
+                .thenReturn(Optional.empty());
+        when(cartItemRepository.findByCartIdOrderByIdAsc(100L)).thenReturn(List.of());
+        when(cartItemRepository.findById(99L)).thenReturn(Optional.of(otherItem));
+        when(cartItemRepository.findById(888L)).thenReturn(Optional.empty());
+
+        AccessDeniedException forbidden = assertThrows(AccessDeniedException.class,
+                () -> cartService.updateItem(99L, new UpdateCartItemRequestDTO(2)));
+        assertEquals("Access denied: insufficient permissions", forbidden.getMessage());
+
+        ResourceNotFoundException notFound = assertThrows(ResourceNotFoundException.class,
+                () -> cartService.updateItem(888L, new UpdateCartItemRequestDTO(2)));
+        assertEquals("Cart item not found", notFound.getMessage());
+
+        verifyNoInteractions(inventoryService);
+        verify(cartItemRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void shouldNotPersistUpdateWhenAvailabilityValidationFails() {
+        CartItem item = cartItem(50L, cart, variant1, 1);
+
+        when(currentUserProvider.getCurrentUserId()).thenReturn(10L);
+        when(cartRepository.findByUserIdForUpdate(10L)).thenReturn(Optional.of(cart));
+        when(orderRepository.findFirstByUserIdAndStatusOrderByIdAsc(10L, OrderStatus.PENDING))
+                .thenReturn(Optional.empty());
+        when(cartItemRepository.findByCartIdOrderByIdAsc(100L)).thenReturn(List.of(item));
+        doThrow(new ConflictException("Insufficient ingredient stock for the requested quantities"))
+                .when(inventoryService).validateAvailability(Map.of(101L, 10));
+
+        assertThrows(ConflictException.class,
+                () -> cartService.updateItem(50L, new UpdateCartItemRequestDTO(10)));
+
+        assertEquals(1, item.getQuantity());
+        verify(cartItemRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void shouldDeleteItemWhenRemainingItemIsUnavailableAndReturnAvailableFalse() {
+        CartItem item1 = cartItem(50L, cart, variant1, 2);
+        CartItem item2 = cartItem(51L, cart, variant2, 1);
+
+        when(currentUserProvider.getCurrentUserId()).thenReturn(10L);
+        when(cartRepository.findByUserIdForUpdate(10L)).thenReturn(Optional.of(cart));
+        when(orderRepository.findFirstByUserIdAndStatusOrderByIdAsc(10L, OrderStatus.PENDING))
+                .thenReturn(Optional.empty());
+        when(cartItemRepository.findByCartIdOrderByIdAsc(100L)).thenReturn(List.of(item1, item2));
+        doThrow(new ConflictException("Variant is not available: 102"))
+                .when(inventoryService).validateAvailability(Map.of(102L, 1));
+
+        CartResponseDTO response = cartService.deleteItem(50L);
+
+        verify(cartItemRepository).delete(item1);
+        verify(cartItemRepository).flush();
+        verify(inventoryService).validateAvailability(Map.of(102L, 1));
+        assertNull(item1.getCart());
+        assertEquals(1, response.items().size());
+        assertEquals(51L, response.items().get(0).id());
+        assertEquals(new BigDecimal("72000.25"), response.subtotal());
+        assertFalse(response.locked());
+        assertNull(response.pendingOrderId());
+        assertFalse(response.available());
+    }
+
+    @Test
+    void shouldDeleteItemLeavingAvailableTrueAndDeleteLastItemLeavingEmptyCart() {
+        CartItem item1 = cartItem(50L, cart, variant1, 2);
+        CartItem item2 = cartItem(51L, cart, variant2, 1);
+
+        when(currentUserProvider.getCurrentUserId()).thenReturn(10L);
+        when(cartRepository.findByUserIdForUpdate(10L)).thenReturn(Optional.of(cart));
+        when(orderRepository.findFirstByUserIdAndStatusOrderByIdAsc(10L, OrderStatus.PENDING))
+                .thenReturn(Optional.empty());
+        when(cartItemRepository.findByCartIdOrderByIdAsc(100L)).thenReturn(List.of(item1, item2));
+
+        CartResponseDTO afterFirstDelete = cartService.deleteItem(50L);
+        assertEquals(1, afterFirstDelete.items().size());
+        assertEquals(51L, afterFirstDelete.items().get(0).id());
+        assertEquals(new BigDecimal("72000.25"), afterFirstDelete.subtotal());
+        assertTrue(afterFirstDelete.available());
+
+        when(cartItemRepository.findByCartIdOrderByIdAsc(100L)).thenReturn(List.of(item2));
+        CartResponseDTO afterLastDelete = cartService.deleteItem(51L);
+        assertTrue(afterLastDelete.items().isEmpty());
+        assertEquals(new BigDecimal("0.00"), afterLastDelete.subtotal());
+        assertFalse(afterLastDelete.locked());
+        assertNull(afterLastDelete.pendingOrderId());
+        assertFalse(afterLastDelete.available());
+        verify(inventoryService, times(1)).validateAvailability(any());
+    }
+
+    @Test
+    void shouldRejectInvalidDeleteInputsLockAndOwnershipViolations() {
+        assertThrows(BadRequestException.class, () -> cartService.deleteItem(null));
+        assertThrows(BadRequestException.class, () -> cartService.deleteItem(0L));
+        assertThrows(BadRequestException.class, () -> cartService.deleteItem(-1L));
+        verifyNoInteractions(currentUserProvider, cartRepository, cartItemRepository, orderRepository, inventoryService);
+
+        Order pendingOrder = new Order();
+        ReflectionTestUtils.setField(pendingOrder, "id", 77L);
+        pendingOrder.setStatus(OrderStatus.PENDING);
+
+        when(currentUserProvider.getCurrentUserId()).thenReturn(10L);
+        when(cartRepository.findByUserIdForUpdate(10L)).thenReturn(Optional.of(cart));
+        when(orderRepository.findFirstByUserIdAndStatusOrderByIdAsc(10L, OrderStatus.PENDING))
+                .thenReturn(Optional.of(pendingOrder));
+
+        assertThrows(ConflictException.class, () -> cartService.deleteItem(50L));
+
+        Cart otherCart = new Cart();
+        ReflectionTestUtils.setField(otherCart, "id", 200L);
+        CartItem otherItem = cartItem(99L, otherCart, variant1, 1);
+
+        when(orderRepository.findFirstByUserIdAndStatusOrderByIdAsc(10L, OrderStatus.PENDING))
+                .thenReturn(Optional.empty());
+        when(cartItemRepository.findByCartIdOrderByIdAsc(100L)).thenReturn(List.of());
+        when(cartItemRepository.findById(99L)).thenReturn(Optional.of(otherItem));
+        when(cartItemRepository.findById(888L)).thenReturn(Optional.empty());
+
+        assertThrows(AccessDeniedException.class, () -> cartService.deleteItem(99L));
+        assertThrows(ResourceNotFoundException.class, () -> cartService.deleteItem(888L));
+        verify(cartItemRepository, never()).delete(any());
     }
 
     private ProductVariant variant(Long id, Product product, String size, String flavor, BigDecimal price) {

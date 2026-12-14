@@ -2,6 +2,7 @@ package com.bluecake.service;
 
 import com.bluecake.dto.cart.AddCartItemRequestDTO;
 import com.bluecake.dto.cart.CartResponseDTO;
+import com.bluecake.dto.cart.UpdateCartItemRequestDTO;
 import com.bluecake.dto.recipe.RecipeDetailRequestDTO;
 import com.bluecake.entity.Cart;
 import com.bluecake.entity.Category;
@@ -14,6 +15,7 @@ import com.bluecake.enums.OrderStatus;
 import com.bluecake.enums.Role;
 import com.bluecake.enums.UnitOfMeasure;
 import com.bluecake.exception.ConflictException;
+import com.bluecake.exception.ResourceNotFoundException;
 import com.bluecake.repository.CartRepository;
 import com.bluecake.repository.CategoryRepository;
 import com.bluecake.repository.IngredientRepository;
@@ -27,6 +29,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 
@@ -187,6 +190,199 @@ class CartServiceIntegrationTest {
         Integer count = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM cart_items WHERE cart_id = ?", Integer.class, cartIds.get(0));
         assertEquals(0, count);
+    }
+
+    @Test
+    void shouldGetCartWithCurrentPricesPendingOrderReadAndDynamicAvailability() {
+        User client = createClientWithCart();
+        authenticate(client);
+
+        CartResponseDTO empty = cartService.getCart();
+        assertTrue(empty.items().isEmpty());
+        assertEquals(new BigDecimal("0.00"), empty.subtotal());
+        assertFalse(empty.locked());
+        assertNull(empty.pendingOrderId());
+        assertFalse(empty.available());
+
+        Product product = createProduct();
+        ProductVariant variant = createVariant(product, "Mediana", "Chocolate", new BigDecimal("50000.00"));
+        Ingredient flour = createIngredient(UnitOfMeasure.GRAM, 300.0);
+        recipeService.addIngredient(variant.getId(), new RecipeDetailRequestDTO(flour.getId(), 100.0));
+
+        cartService.addItem(new AddCartItemRequestDTO(variant.getId(), 2));
+
+        // Update current variant price in database and verify GET /cart reflects the current price
+        variant.setPrice(new BigDecimal("62500.50"));
+        productVariantRepository.saveAndFlush(variant);
+
+        CartResponseDTO currentPriceCart = cartService.getCart();
+        assertEquals(1, currentPriceCart.items().size());
+        assertEquals(new BigDecimal("62500.50"), currentPriceCart.items().get(0).unitPrice());
+        assertEquals(new BigDecimal("125001.00"), currentPriceCart.items().get(0).subtotal());
+        assertEquals(new BigDecimal("125001.00"), currentPriceCart.subtotal());
+        assertFalse(currentPriceCart.locked());
+        assertTrue(currentPriceCart.available());
+
+        // Reading cart MUST succeed while PENDING order exists, keeping available orthogonal to locked
+        Order pendingOrder = createPendingOrder(client);
+        CartResponseDTO lockedAvailable = cartService.getCart();
+        assertTrue(lockedAvailable.locked());
+        assertEquals(pendingOrder.getId(), lockedAvailable.pendingOrderId());
+        assertTrue(lockedAvailable.available());
+
+        // Deactivate variant -> reading still succeeds, available flips to false
+        variant.setActive(false);
+        productVariantRepository.saveAndFlush(variant);
+
+        CartResponseDTO lockedUnavailable = cartService.getCart();
+        assertTrue(lockedUnavailable.locked());
+        assertEquals(pendingOrder.getId(), lockedUnavailable.pendingOrderId());
+        assertFalse(lockedUnavailable.available());
+        assertEquals(300.0, stockOf(flour.getId()));
+    }
+
+    @Test
+    void shouldUpdateItemEnforcingAccumulatedStockCommercialStatusLockAndOwnership() {
+        User owner = createClientWithCart();
+        User otherClient = createClientWithCart();
+        authenticate(owner);
+
+        Product product = createProduct();
+        ProductVariant firstVariant = createVariant(product, "Mediana", "Chocolate", new BigDecimal("40000.00"));
+        ProductVariant secondVariant = createVariant(product, "Grande", "Vainilla", new BigDecimal("60000.00"));
+        Ingredient shared = createIngredient(UnitOfMeasure.GRAM, 10.0);
+
+        recipeService.addIngredient(firstVariant.getId(), new RecipeDetailRequestDTO(shared.getId(), 3.0));
+        recipeService.addIngredient(secondVariant.getId(), new RecipeDetailRequestDTO(shared.getId(), 4.0));
+
+        CartResponseDTO added = cartService.addItem(new AddCartItemRequestDTO(firstVariant.getId(), 1));
+        added = cartService.addItem(new AddCartItemRequestDTO(secondVariant.getId(), 1));
+        Long firstItemId = added.items().get(0).id();
+
+        // Update first item from 1 -> 2 (2*3 + 1*4 = 10.0 <= 10.0)
+        CartResponseDTO updated = cartService.updateItem(firstItemId, new UpdateCartItemRequestDTO(2));
+        assertEquals(2, updated.items().get(0).quantity());
+        assertEquals(new BigDecimal("140000.00"), updated.subtotal());
+        assertTrue(updated.available());
+
+        // Update first item to 3 exceeds shared ingredient stock (3*3 + 1*4 = 13.0 > 10.0) -> 409
+        assertThrows(ConflictException.class,
+                () -> cartService.updateItem(firstItemId, new UpdateCartItemRequestDTO(3)));
+        Integer persistedQty = jdbcTemplate.queryForObject(
+                "SELECT quantity FROM cart_items WHERE id = ?", Integer.class, firstItemId);
+        assertEquals(2, persistedQty);
+
+        // Cross-client ownership check -> 403
+        authenticate(otherClient);
+        assertThrows(AccessDeniedException.class,
+                () -> cartService.updateItem(firstItemId, new UpdateCartItemRequestDTO(1)));
+        assertThrows(ResourceNotFoundException.class,
+                () -> cartService.updateItem(999_999L, new UpdateCartItemRequestDTO(1)));
+
+        // Inactive product blocks update with 409
+        authenticate(owner);
+        product.setActive(false);
+        productRepository.saveAndFlush(product);
+        assertThrows(ConflictException.class,
+                () -> cartService.updateItem(firstItemId, new UpdateCartItemRequestDTO(1)));
+        product.setActive(true);
+        productRepository.saveAndFlush(product);
+
+        // Inactive ingredient blocks update with 409
+        shared.setActive(false);
+        ingredientRepository.saveAndFlush(shared);
+        assertThrows(ConflictException.class,
+                () -> cartService.updateItem(firstItemId, new UpdateCartItemRequestDTO(1)));
+        shared.setActive(true);
+        ingredientRepository.saveAndFlush(shared);
+
+        // Empty recipe (recipe detail removed) blocks update with 409 and flips getCart().available to false
+        Long recipeDetailId = jdbcTemplate.queryForObject(
+                "SELECT id FROM recipe_details WHERE product_variant_id = ?", Long.class, firstVariant.getId());
+        recipeService.remove(recipeDetailId);
+        assertFalse(cartService.getCart().available());
+        assertThrows(ConflictException.class,
+                () -> cartService.updateItem(firstItemId, new UpdateCartItemRequestDTO(1)));
+        recipeService.addIngredient(firstVariant.getId(), new RecipeDetailRequestDTO(shared.getId(), 3.0));
+        assertTrue(cartService.getCart().available());
+
+        // Pending order blocks update with 409
+        createPendingOrder(owner);
+        assertThrows(ConflictException.class,
+                () -> cartService.updateItem(firstItemId, new UpdateCartItemRequestDTO(1)));
+
+        assertEquals(10.0, stockOf(shared.getId()));
+    }
+
+    @Test
+    void shouldDeleteItemsEvenWhenAnotherItemIsUnavailableAndRecalculateAvailability() {
+        User owner = createClientWithCart();
+        User otherClient = createClientWithCart();
+        authenticate(owner);
+
+        Product product = createProduct();
+        ProductVariant variantA = createVariant(product, "Pequeña", "Mora", new BigDecimal("30000.00"));
+        ProductVariant variantB = createVariant(product, "Mediana", "Limón", new BigDecimal("45000.00"));
+        ProductVariant variantC = createVariant(product, "Grande", "Fresa", new BigDecimal("60000.00"));
+        Ingredient sugar = createIngredient(UnitOfMeasure.GRAM, 500.0);
+
+        recipeService.addIngredient(variantA.getId(), new RecipeDetailRequestDTO(sugar.getId(), 50.0));
+        recipeService.addIngredient(variantB.getId(), new RecipeDetailRequestDTO(sugar.getId(), 50.0));
+        recipeService.addIngredient(variantC.getId(), new RecipeDetailRequestDTO(sugar.getId(), 50.0));
+
+        cartService.addItem(new AddCartItemRequestDTO(variantA.getId(), 1));
+        cartService.addItem(new AddCartItemRequestDTO(variantB.getId(), 1));
+        CartResponseDTO cartWithThree = cartService.addItem(new AddCartItemRequestDTO(variantC.getId(), 1));
+
+        Long itemAId = cartWithThree.items().get(0).id();
+        Long itemBId = cartWithThree.items().get(1).id();
+        Long itemCId = cartWithThree.items().get(2).id();
+
+        // Cross-client cannot delete owner's item -> 403
+        authenticate(otherClient);
+        assertThrows(AccessDeniedException.class, () -> cartService.deleteItem(itemAId));
+        assertThrows(ResourceNotFoundException.class, () -> cartService.deleteItem(999_999L));
+
+        // Deactivate variantB so the cart has an unavailable item
+        authenticate(owner);
+        variantB.setActive(false);
+        productVariantRepository.saveAndFlush(variantB);
+
+        // Deleting itemA MUST succeed even though itemB is unavailable -> remaining cart has available=false
+        CartResponseDTO afterDeletingA = cartService.deleteItem(itemAId);
+        assertEquals(2, afterDeletingA.items().size());
+        assertEquals(new BigDecimal("105000.00"), afterDeletingA.subtotal());
+        assertFalse(afterDeletingA.available());
+
+        // Deleting the unavailable itemB leaves only valid itemC -> available becomes true
+        CartResponseDTO afterDeletingB = cartService.deleteItem(itemBId);
+        assertEquals(1, afterDeletingB.items().size());
+        assertEquals(itemCId, afterDeletingB.items().get(0).id());
+        assertEquals(new BigDecimal("60000.00"), afterDeletingB.subtotal());
+        assertTrue(afterDeletingB.available());
+
+        // Pending order blocks deleting itemC -> 409 and row remains
+        Order pendingOrder = createPendingOrder(owner);
+        assertThrows(ConflictException.class, () -> cartService.deleteItem(itemCId));
+        Integer remainingBeforeUnlock = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM cart_items WHERE cart_id = ?", Integer.class, cartWithThree.id());
+        assertEquals(1, remainingBeforeUnlock);
+
+        // Cancel pending order (unlock cart) and delete the last item -> empty cart, 0.00, available=false
+        pendingOrder.setStatus(OrderStatus.CANCELLED);
+        orderRepository.saveAndFlush(pendingOrder);
+
+        CartResponseDTO afterDeletingLast = cartService.deleteItem(itemCId);
+        assertTrue(afterDeletingLast.items().isEmpty());
+        assertEquals(new BigDecimal("0.00"), afterDeletingLast.subtotal());
+        assertFalse(afterDeletingLast.locked());
+        assertNull(afterDeletingLast.pendingOrderId());
+        assertFalse(afterDeletingLast.available());
+
+        Integer remainingRows = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM cart_items WHERE cart_id = ?", Integer.class, cartWithThree.id());
+        assertEquals(0, remainingRows);
+        assertEquals(500.0, stockOf(sugar.getId()));
     }
 
     private void authenticate(User user) {

@@ -1,6 +1,7 @@
 package com.bluecake.security;
 
 import com.bluecake.dto.address.AddressResponseDTO;
+import com.bluecake.dto.cart.CartResponseDTO;
 import com.bluecake.dto.category.CategoryResponseDTO;
 import com.bluecake.dto.product.ProductDetailResponseDTO;
 import com.bluecake.dto.product.ProductSummaryResponseDTO;
@@ -10,6 +11,7 @@ import com.bluecake.entity.User;
 import com.bluecake.enums.Role;
 import com.bluecake.repository.UserRepository;
 import com.bluecake.service.AddressService;
+import com.bluecake.service.CartService;
 import com.bluecake.service.CategoryService;
 import com.bluecake.service.ProductService;
 import com.bluecake.service.UserService;
@@ -34,6 +36,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import javax.crypto.SecretKey;
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.util.Date;
 import java.util.List;
@@ -82,6 +85,9 @@ class RoleAccessSecurityIntegrationTest {
 
     @MockitoBean
     private AddressService addressService;
+
+    @MockitoBean
+    private CartService cartService;
 
     private User clientUser;
     private User adminUser;
@@ -194,6 +200,9 @@ class RoleAccessSecurityIntegrationTest {
 
     @Test
     void shouldRestrictClientRoutesToClientRoleOnly() throws Exception {
+        when(cartService.getCart()).thenReturn(
+                new CartResponseDTO(100L, List.of(), new BigDecimal("0.00"), false, null, false));
+
         mockMvc.perform(get("/api/cart"))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.status").value(401))
@@ -202,7 +211,10 @@ class RoleAccessSecurityIntegrationTest {
         mockMvc.perform(get("/api/cart")
                         .header("Authorization", "Bearer " + clientToken))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.route").value("client-cart"));
+                .andExpect(jsonPath("$.id").value(100))
+                .andExpect(jsonPath("$.subtotal").value(0.00))
+                .andExpect(jsonPath("$.locked").value(false))
+                .andExpect(jsonPath("$.available").value(false));
 
         mockMvc.perform(post("/api/orders/5/payments")
                         .header("Authorization", "Bearer " + clientToken))
@@ -454,11 +466,6 @@ class RoleAccessSecurityIntegrationTest {
         @GetMapping("/api/products/{id}/extra")
         Map<String, Object> nonPublicProductExtra(@PathVariable Long id) {
             return Map.of("route", "non-public-product-extra-" + id);
-        }
-
-        @GetMapping("/api/cart")
-        Map<String, Object> clientCart() {
-            return Map.of("route", "client-cart");
         }
 
         @GetMapping("/api/orders")

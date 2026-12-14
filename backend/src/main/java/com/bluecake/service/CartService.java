@@ -3,8 +3,10 @@ package com.bluecake.service;
 import com.bluecake.dto.cart.AddCartItemRequestDTO;
 import com.bluecake.dto.cart.CartItemResponseDTO;
 import com.bluecake.dto.cart.CartResponseDTO;
+import com.bluecake.dto.cart.UpdateCartItemRequestDTO;
 import com.bluecake.entity.Cart;
 import com.bluecake.entity.CartItem;
+import com.bluecake.entity.Order;
 import com.bluecake.entity.Product;
 import com.bluecake.entity.ProductVariant;
 import com.bluecake.enums.OrderStatus;
@@ -16,6 +18,7 @@ import com.bluecake.repository.CartRepository;
 import com.bluecake.repository.OrderRepository;
 import com.bluecake.repository.ProductVariantRepository;
 import com.bluecake.security.CurrentUserProvider;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -36,6 +39,8 @@ public class CartService {
     private static final int MONEY_SCALE = 2;
     private static final RoundingMode MONEY_ROUNDING = RoundingMode.HALF_UP;
     private static final BigDecimal ZERO_MONEY = BigDecimal.ZERO.setScale(MONEY_SCALE, MONEY_ROUNDING);
+    private static final String ACCESS_DENIED_MESSAGE = "Access denied: insufficient permissions";
+    private static final String LOCKED_CART_MESSAGE = "Cart cannot be modified while a pending order exists";
 
     private final CartRepository cartRepository;
     private final CartItemRepository cartItemRepository;
@@ -60,6 +65,26 @@ public class CartService {
     }
 
     /**
+     * Retrieves the authenticated client's cart with current variant prices, calculated subtotals,
+     * lock state from any pending order, and accumulated availability without reserving stock.
+     */
+    @Transactional(readOnly = true)
+    public CartResponseDTO getCart() {
+        Long userId = currentUserProvider.getCurrentUserId();
+        Cart cart = cartRepository.findByUserId(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("Cart not found"));
+
+        Long pendingOrderId = orderRepository.findFirstByUserIdAndStatusOrderByIdAsc(userId, OrderStatus.PENDING)
+                .map(Order::getId)
+                .orElse(null);
+
+        List<CartItem> items = cartItemRepository.findByCartIdOrderByIdAsc(cart.getId());
+        boolean available = evaluateAvailability(items);
+
+        return buildCartResponse(cart, items, pendingOrderId, available);
+    }
+
+    /**
      * Adds a product variant to the authenticated client's cart, incrementing quantity if the
      * variant is already present, and validates accumulated ingredient availability without
      * reserving or deducting stock.
@@ -69,12 +94,7 @@ public class CartService {
         validateAddRequest(request);
 
         Long userId = currentUserProvider.getCurrentUserId();
-        Cart cart = cartRepository.findByUserIdForUpdate(userId)
-                .orElseThrow(() -> new ResourceNotFoundException("Cart not found"));
-
-        if (orderRepository.findFirstByUserIdAndStatusOrderByIdAsc(userId, OrderStatus.PENDING).isPresent()) {
-            throw new ConflictException("Cart cannot be modified while a pending order exists");
-        }
+        Cart cart = lockCartAndEnsureUnlocked(userId);
 
         ProductVariant variant = productVariantRepository.findById(request.variantId())
                 .orElseThrow(() -> new ResourceNotFoundException("Variant not found"));
@@ -123,12 +143,133 @@ public class CartService {
         return buildCartResponse(cart, updatedItems, null, true);
     }
 
+    /**
+     * Updates the quantity of an item in the authenticated client's cart, validating ownership,
+     * lock state, commercial status, and accumulated ingredient availability without reserving stock.
+     */
+    @Transactional
+    public CartResponseDTO updateItem(Long itemId, UpdateCartItemRequestDTO request) {
+        validateItemId(itemId);
+        validateUpdateRequest(request);
+
+        Long userId = currentUserProvider.getCurrentUserId();
+        Cart cart = lockCartAndEnsureUnlocked(userId);
+
+        List<CartItem> existingItems = cartItemRepository.findByCartIdOrderByIdAsc(cart.getId());
+        CartItem targetItem = locateOwnedItem(existingItems, itemId);
+
+        Map<Long, Integer> projectedQuantities = new LinkedHashMap<>();
+        for (CartItem item : existingItems) {
+            Long variantId = item.getProductVariant().getId();
+            int projectedQuantity = item.getId().equals(targetItem.getId()) ? request.quantity() : item.getQuantity();
+            projectedQuantities.put(variantId, projectedQuantity);
+        }
+
+        inventoryService.validateAvailability(projectedQuantities);
+
+        targetItem.setQuantity(request.quantity());
+        CartItem savedItem = cartItemRepository.saveAndFlush(targetItem);
+
+        List<CartItem> updatedItems = new ArrayList<>(existingItems);
+        int index = updatedItems.indexOf(targetItem);
+        if (index >= 0) {
+            updatedItems.set(index, savedItem);
+        }
+
+        return buildCartResponse(cart, updatedItems, null, true);
+    }
+
+    /**
+     * Removes an item from the authenticated client's cart without requiring remaining items to be
+     * available, then recalculates subtotals and availability for the remaining cart.
+     */
+    @Transactional
+    public CartResponseDTO deleteItem(Long itemId) {
+        validateItemId(itemId);
+
+        Long userId = currentUserProvider.getCurrentUserId();
+        Cart cart = lockCartAndEnsureUnlocked(userId);
+
+        List<CartItem> existingItems = cartItemRepository.findByCartIdOrderByIdAsc(cart.getId());
+        CartItem targetItem = locateOwnedItem(existingItems, itemId);
+
+        cart.removeItem(targetItem);
+        cartItemRepository.delete(targetItem);
+        cartItemRepository.flush();
+
+        List<CartItem> remainingItems = new ArrayList<>(Math.max(0, existingItems.size() - 1));
+        for (CartItem item : existingItems) {
+            if (!item.getId().equals(targetItem.getId())) {
+                remainingItems.add(item);
+            }
+        }
+
+        boolean available = evaluateAvailability(remainingItems);
+        return buildCartResponse(cart, remainingItems, null, available);
+    }
+
+    private Cart lockCartAndEnsureUnlocked(Long userId) {
+        Cart cart = cartRepository.findByUserIdForUpdate(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("Cart not found"));
+
+        if (orderRepository.findFirstByUserIdAndStatusOrderByIdAsc(userId, OrderStatus.PENDING).isPresent()) {
+            throw new ConflictException(LOCKED_CART_MESSAGE);
+        }
+        return cart;
+    }
+
+    private CartItem locateOwnedItem(List<CartItem> existingItems, Long itemId) {
+        for (CartItem item : existingItems) {
+            if (itemId.equals(item.getId())) {
+                return item;
+            }
+        }
+
+        if (cartItemRepository.findById(itemId).isPresent()) {
+            throw new AccessDeniedException(ACCESS_DENIED_MESSAGE);
+        }
+        throw new ResourceNotFoundException("Cart item not found");
+    }
+
+    private boolean evaluateAvailability(List<CartItem> items) {
+        if (items.isEmpty()) {
+            return false;
+        }
+
+        Map<Long, Integer> quantities = new LinkedHashMap<>();
+        for (CartItem item : items) {
+            quantities.put(item.getProductVariant().getId(), item.getQuantity());
+        }
+
+        try {
+            inventoryService.validateAvailability(quantities);
+            return true;
+        } catch (ConflictException ex) {
+            return false;
+        }
+    }
+
     private void validateAddRequest(AddCartItemRequestDTO request) {
         if (request == null) {
             throw new BadRequestException("Cart item request is required");
         }
         if (request.variantId() == null || request.variantId() <= 0) {
             throw new BadRequestException("Variant id must be a positive number");
+        }
+        if (request.quantity() == null || request.quantity() <= 0) {
+            throw new BadRequestException("Quantity must be a positive integer");
+        }
+    }
+
+    private void validateItemId(Long itemId) {
+        if (itemId == null || itemId <= 0) {
+            throw new BadRequestException("Cart item id must be a positive number");
+        }
+    }
+
+    private void validateUpdateRequest(UpdateCartItemRequestDTO request) {
+        if (request == null) {
+            throw new BadRequestException("Cart item request is required");
         }
         if (request.quantity() == null || request.quantity() <= 0) {
             throw new BadRequestException("Quantity must be a positive integer");
