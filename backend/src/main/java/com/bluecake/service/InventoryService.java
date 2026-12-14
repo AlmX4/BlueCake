@@ -4,6 +4,8 @@ import com.bluecake.dto.inventory.IngredientMovementRequestDTO;
 import com.bluecake.dto.inventory.IngredientMovementResponseDTO;
 import com.bluecake.entity.Ingredient;
 import com.bluecake.entity.IngredientMovement;
+import com.bluecake.entity.ProductVariant;
+import com.bluecake.entity.RecipeDetail;
 import com.bluecake.enums.IngredientMovementReason;
 import com.bluecake.enums.MovementType;
 import com.bluecake.enums.UnitOfMeasure;
@@ -12,6 +14,7 @@ import com.bluecake.exception.ConflictException;
 import com.bluecake.exception.ResourceNotFoundException;
 import com.bluecake.repository.IngredientMovementRepository;
 import com.bluecake.repository.IngredientRepository;
+import com.bluecake.repository.ProductVariantRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -19,27 +22,34 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 
 /**
- * Business service for inventory movements: validates manual movements, updates ingredient
- * stock atomically and persists the immutable movement history.
+ * Business service for inventory: validates manual movements, updates ingredient stock
+ * atomically, persists movement history and calculates variant availability.
  */
 @Service
 public class InventoryService {
 
     private static final int QUANTITY_SCALE = 3;
     private static final int DESCRIPTION_MAX_LENGTH = 255;
+    private static final BigDecimal MAX_AVAILABLE = BigDecimal.valueOf(Integer.MAX_VALUE);
     private static final RoundingMode ROUNDING_MODE = RoundingMode.HALF_UP;
     private static final ZoneId BOGOTA_ZONE = ZoneId.of("America/Bogota");
 
     private final IngredientRepository ingredientRepository;
     private final IngredientMovementRepository ingredientMovementRepository;
+    private final ProductVariantRepository productVariantRepository;
 
     public InventoryService(
             IngredientRepository ingredientRepository,
-            IngredientMovementRepository ingredientMovementRepository) {
+            IngredientMovementRepository ingredientMovementRepository,
+            ProductVariantRepository productVariantRepository) {
         this.ingredientRepository = ingredientRepository;
         this.ingredientMovementRepository = ingredientMovementRepository;
+        this.productVariantRepository = productVariantRepository;
     }
 
     /**
@@ -101,6 +111,133 @@ public class InventoryService {
                 LocalDateTime.now(BOGOTA_ZONE));
 
         return toResponse(ingredientMovementRepository.save(movement));
+    }
+
+    /**
+     * Calculates how many units of a variant can be prepared with the current ingredient stock.
+     * Returns zero when the variant is not commercially available.
+     */
+    @Transactional(readOnly = true)
+    public int calculateAvailableQuantity(ProductVariant variant) {
+        if (variant == null) {
+            throw new BadRequestException("Variant is required");
+        }
+        return availableQuantity(variant);
+    }
+
+    /**
+     * Loads a variant and calculates its individual availability.
+     */
+    @Transactional(readOnly = true)
+    public int calculateAvailableQuantity(Long variantId) {
+        if (variantId == null || variantId <= 0) {
+            throw new BadRequestException("Variant id must be positive");
+        }
+        ProductVariant variant = productVariantRepository.findById(variantId)
+                .orElseThrow(() -> new ResourceNotFoundException("Variant not found"));
+        return availableQuantity(variant);
+    }
+
+    /**
+     * Validates the accumulated ingredient consumption for the requested variant quantities.
+     * The check is read-only: it never modifies stock or creates movements.
+     */
+    @Transactional(readOnly = true)
+    public void validateAvailability(Map<Long, Integer> requestedQuantities) {
+        if (requestedQuantities == null || requestedQuantities.isEmpty()) {
+            throw new BadRequestException("Requested quantities are required");
+        }
+
+        Map<Long, BigDecimal> requiredByIngredient = new HashMap<>();
+        Map<Long, Ingredient> ingredientsById = new HashMap<>();
+
+        for (Map.Entry<Long, Integer> entry : requestedQuantities.entrySet()) {
+            Long variantId = entry.getKey();
+            Integer quantity = entry.getValue();
+            if (variantId == null || variantId <= 0 || quantity == null || quantity <= 0) {
+                throw new BadRequestException("Variant id and positive quantity are required");
+            }
+
+            ProductVariant variant = productVariantRepository.findById(variantId)
+                    .orElseThrow(() -> new ResourceNotFoundException("Variant not found"));
+            List<RecipeDetail> details = variant.getRecipeDetails();
+            if (!isCommercializable(variant, details)) {
+                throw new ConflictException("Variant is not available: " + variantId);
+            }
+
+            for (RecipeDetail detail : details) {
+                Ingredient ingredient = detail.getIngredient();
+                ingredientsById.putIfAbsent(ingredient.getId(), ingredient);
+                BigDecimal required = normalize(detail.getQuantity())
+                        .multiply(BigDecimal.valueOf(quantity.longValue()))
+                        .setScale(QUANTITY_SCALE, ROUNDING_MODE);
+                requiredByIngredient.merge(ingredient.getId(), required, BigDecimal::add);
+            }
+        }
+
+        for (Map.Entry<Long, BigDecimal> entry : requiredByIngredient.entrySet()) {
+            Ingredient ingredient = ingredientsById.get(entry.getKey());
+            BigDecimal stock = normalize(ingredient.getStock());
+            BigDecimal required = entry.getValue().setScale(QUANTITY_SCALE, ROUNDING_MODE);
+            if (required.compareTo(stock) > 0) {
+                throw new ConflictException(
+                        "Insufficient ingredient stock for the requested quantities");
+            }
+        }
+    }
+
+    private int availableQuantity(ProductVariant variant) {
+        List<RecipeDetail> details = variant.getRecipeDetails();
+        if (!isCommercializable(variant, details)) {
+            return 0;
+        }
+
+        // The ingredient with the lowest capacity determines the number of portions.
+        BigDecimal capacity = MAX_AVAILABLE;
+        for (RecipeDetail detail : details) {
+            BigDecimal stock = normalize(detail.getIngredient().getStock());
+            BigDecimal needed = normalize(detail.getQuantity());
+            capacity = capacity.min(stock.divide(needed, 0, RoundingMode.DOWN));
+        }
+        return capacity.min(MAX_AVAILABLE).intValueExact();
+    }
+
+    private boolean isCommercializable(ProductVariant variant, List<RecipeDetail> details) {
+        if (!Boolean.TRUE.equals(variant.getActive())
+                || variant.getProduct() == null
+                || !Boolean.TRUE.equals(variant.getProduct().getActive())
+                || details.isEmpty()) {
+            return false;
+        }
+
+        for (RecipeDetail detail : details) {
+            Ingredient ingredient = detail.getIngredient();
+            if (ingredient == null
+                    || !Boolean.TRUE.equals(ingredient.getActive())
+                    || !isNonNegative(ingredient.getStock())
+                    || !isNonNegative(detail.getQuantity())) {
+                return false;
+            }
+
+            BigDecimal stock = normalize(ingredient.getStock());
+            BigDecimal needed = normalize(detail.getQuantity());
+            if (needed.signum() <= 0) {
+                return false;
+            }
+            if (ingredient.getUnitOfMeasure() == UnitOfMeasure.UNIT
+                    && (!isWholeQuantity(stock) || !isWholeQuantity(needed))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private BigDecimal normalize(double value) {
+        return BigDecimal.valueOf(value).setScale(QUANTITY_SCALE, ROUNDING_MODE);
+    }
+
+    private boolean isNonNegative(Double value) {
+        return value != null && Double.isFinite(value) && value >= 0;
     }
 
     private void validateManualReason(MovementType type, IngredientMovementReason reason) {
