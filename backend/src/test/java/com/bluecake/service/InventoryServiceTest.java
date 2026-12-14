@@ -4,6 +4,9 @@ import com.bluecake.dto.inventory.IngredientMovementRequestDTO;
 import com.bluecake.dto.inventory.IngredientMovementResponseDTO;
 import com.bluecake.entity.Ingredient;
 import com.bluecake.entity.IngredientMovement;
+import com.bluecake.entity.Product;
+import com.bluecake.entity.ProductVariant;
+import com.bluecake.entity.RecipeDetail;
 import com.bluecake.enums.IngredientMovementReason;
 import com.bluecake.enums.MovementType;
 import com.bluecake.enums.UnitOfMeasure;
@@ -12,6 +15,7 @@ import com.bluecake.exception.ConflictException;
 import com.bluecake.exception.ResourceNotFoundException;
 import com.bluecake.repository.IngredientMovementRepository;
 import com.bluecake.repository.IngredientRepository;
+import com.bluecake.repository.ProductVariantRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -21,6 +25,8 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -42,6 +48,9 @@ class InventoryServiceTest {
 
     @Mock
     private IngredientMovementRepository ingredientMovementRepository;
+
+    @Mock
+    private ProductVariantRepository productVariantRepository;
 
     @InjectMocks
     private InventoryService inventoryService;
@@ -273,10 +282,214 @@ class InventoryServiceTest {
         assertThrows(BadRequestException.class, () -> inventoryService.registerManualMovement(null));
     }
 
+    @Test
+    void availableQuantityShouldBeLimitedByTheScarcestIngredient() {
+        Ingredient flour = buildIngredient(1L, "Harina", UnitOfMeasure.GRAM, 100.0);
+        Ingredient sugar = buildIngredient(2L, "Azúcar", UnitOfMeasure.GRAM, 100.0);
+        Product product = buildProduct(10L, true);
+        ProductVariant variant = buildVariant(1L, true, product,
+                buildDetail(1L, flour, 30.0),
+                buildDetail(2L, sugar, 40.0));
+        when(productVariantRepository.findById(1L)).thenReturn(Optional.of(variant));
+
+        assertEquals(2, inventoryService.calculateAvailableQuantity(1L));
+        assertEquals(100.0, flour.getStock());
+        assertEquals(100.0, sugar.getStock());
+        verify(ingredientRepository, never()).save(any());
+        verify(ingredientMovementRepository, never()).save(any());
+    }
+
+    @Test
+    void availableQuantityShouldReturnZeroWhenProductIsInactive() {
+        Ingredient ingredient = buildIngredient(1L, "Harina", UnitOfMeasure.GRAM, 100.0);
+        Product product = buildProduct(10L, false);
+        ProductVariant variant = buildVariant(1L, true, product, buildDetail(1L, ingredient, 10.0));
+        when(productVariantRepository.findById(1L)).thenReturn(Optional.of(variant));
+
+        assertEquals(0, inventoryService.calculateAvailableQuantity(1L));
+    }
+
+    @Test
+    void availableQuantityShouldReturnZeroWhenVariantIsInactive() {
+        Ingredient ingredient = buildIngredient(1L, "Harina", UnitOfMeasure.GRAM, 100.0);
+        Product product = buildProduct(10L, true);
+        ProductVariant variant = buildVariant(1L, false, product, buildDetail(1L, ingredient, 10.0));
+        when(productVariantRepository.findById(1L)).thenReturn(Optional.of(variant));
+
+        assertEquals(0, inventoryService.calculateAvailableQuantity(1L));
+    }
+
+    @Test
+    void availableQuantityShouldReturnZeroForEmptyRecipe() {
+        Product product = buildProduct(10L, true);
+        ProductVariant variant = buildVariant(1L, true, product);
+        when(productVariantRepository.findById(1L)).thenReturn(Optional.of(variant));
+
+        assertEquals(0, inventoryService.calculateAvailableQuantity(1L));
+    }
+
+    @Test
+    void availableQuantityShouldReturnZeroWhenIngredientIsInactive() {
+        Ingredient ingredient = buildIngredient(1L, "Harina", UnitOfMeasure.GRAM, 100.0);
+        ingredient.setActive(false);
+        Product product = buildProduct(10L, true);
+        ProductVariant variant = buildVariant(1L, true, product, buildDetail(1L, ingredient, 10.0));
+        when(productVariantRepository.findById(1L)).thenReturn(Optional.of(variant));
+
+        assertEquals(0, inventoryService.calculateAvailableQuantity(1L));
+    }
+
+    @Test
+    void availableQuantityShouldReturnZeroForFractionalUnitRecipe() {
+        Ingredient eggs = buildIngredient(1L, "Huevo", UnitOfMeasure.UNIT, 12.0);
+        Product product = buildProduct(10L, true);
+        ProductVariant variant = buildVariant(1L, true, product, buildDetail(1L, eggs, 2.5));
+        when(productVariantRepository.findById(1L)).thenReturn(Optional.of(variant));
+
+        assertEquals(0, inventoryService.calculateAvailableQuantity(1L));
+    }
+
+    @Test
+    void availableQuantityShouldReturnZeroWhenStockIsZero() {
+        Ingredient ingredient = buildIngredient(1L, "Harina", UnitOfMeasure.GRAM, 0.0);
+        Product product = buildProduct(10L, true);
+        ProductVariant variant = buildVariant(1L, true, product, buildDetail(1L, ingredient, 10.0));
+        when(productVariantRepository.findById(1L)).thenReturn(Optional.of(variant));
+
+        assertEquals(0, inventoryService.calculateAvailableQuantity(1L));
+    }
+
+    @Test
+    void availableQuantityShouldThrowNotFoundWhenVariantDoesNotExist() {
+        when(productVariantRepository.findById(99L)).thenReturn(Optional.empty());
+
+        assertThrows(ResourceNotFoundException.class,
+                () -> inventoryService.calculateAvailableQuantity(99L));
+    }
+
+    @Test
+    void validateAvailabilityShouldAccumulateSharedIngredientConsumption() {
+        Ingredient shared = buildIngredient(1L, "Cacao", UnitOfMeasure.GRAM, 10.0);
+        Product product = buildProduct(10L, true);
+        ProductVariant first = buildVariant(1L, true, product, buildDetail(1L, shared, 2.0));
+        ProductVariant second = buildVariant(2L, true, product, buildDetail(2L, shared, 3.0));
+        when(productVariantRepository.findById(1L)).thenReturn(Optional.of(first));
+        when(productVariantRepository.findById(2L)).thenReturn(Optional.of(second));
+
+        // 2 x 2 + 1 x 3 = 7 units of the shared ingredient, below the stock of 10.
+        inventoryService.validateAvailability(Map.of(1L, 2, 2L, 1));
+
+        // Exactly 10 units is still valid.
+        inventoryService.validateAvailability(Map.of(1L, 2, 2L, 2));
+        assertEquals(10.0, shared.getStock());
+        verify(ingredientRepository, never()).save(any());
+        verify(ingredientMovementRepository, never()).save(any());
+    }
+
+    @Test
+    void validateAvailabilityShouldRejectSharedConsumptionExceedingStock() {
+        Ingredient shared = buildIngredient(1L, "Cacao", UnitOfMeasure.GRAM, 6.0);
+        Product product = buildProduct(10L, true);
+        ProductVariant first = buildVariant(1L, true, product, buildDetail(1L, shared, 2.0));
+        ProductVariant second = buildVariant(2L, true, product, buildDetail(2L, shared, 3.0));
+        when(productVariantRepository.findById(1L)).thenReturn(Optional.of(first));
+        when(productVariantRepository.findById(2L)).thenReturn(Optional.of(second));
+
+        // 2 x 2 + 1 x 3 = 7 units, above the stock of 6.
+        assertThrows(ConflictException.class,
+                () -> inventoryService.validateAvailability(Map.of(1L, 2, 2L, 1)));
+
+        assertEquals(6.0, shared.getStock());
+        verify(ingredientMovementRepository, never()).save(any());
+    }
+
+    @Test
+    void validateAvailabilityShouldCheckDistinctIngredientsIndependently() {
+        Ingredient flour = buildIngredient(1L, "Harina", UnitOfMeasure.GRAM, 10.0);
+        Ingredient milk = buildIngredient(2L, "Leche", UnitOfMeasure.MILLILITER, 5.0);
+        Product product = buildProduct(10L, true);
+        ProductVariant first = buildVariant(1L, true, product, buildDetail(1L, flour, 2.0));
+        ProductVariant second = buildVariant(2L, true, product, buildDetail(2L, milk, 1.0));
+        when(productVariantRepository.findById(1L)).thenReturn(Optional.of(first));
+        when(productVariantRepository.findById(2L)).thenReturn(Optional.of(second));
+
+        inventoryService.validateAvailability(Map.of(1L, 2, 2L, 2));
+
+        assertThrows(ConflictException.class,
+                () -> inventoryService.validateAvailability(Map.of(1L, 6, 2L, 2)));
+    }
+
+    @Test
+    void validateAvailabilityShouldRejectInvalidRequests() {
+        assertThrows(BadRequestException.class, () -> inventoryService.validateAvailability(null));
+        assertThrows(BadRequestException.class, () -> inventoryService.validateAvailability(Map.of()));
+        assertThrows(BadRequestException.class,
+                () -> inventoryService.validateAvailability(Map.of(1L, 0)));
+        assertThrows(BadRequestException.class,
+                () -> inventoryService.validateAvailability(Map.of(1L, -1)));
+
+        Map<Long, Integer> nullVariant = new HashMap<>();
+        nullVariant.put(null, 1);
+        assertThrows(BadRequestException.class,
+                () -> inventoryService.validateAvailability(nullVariant));
+
+        Map<Long, Integer> nullQuantity = new HashMap<>();
+        nullQuantity.put(1L, null);
+        assertThrows(BadRequestException.class,
+                () -> inventoryService.validateAvailability(nullQuantity));
+    }
+
+    @Test
+    void validateAvailabilityShouldThrowNotFoundWhenVariantDoesNotExist() {
+        when(productVariantRepository.findById(99L)).thenReturn(Optional.empty());
+
+        assertThrows(ResourceNotFoundException.class,
+                () -> inventoryService.validateAvailability(Map.of(99L, 1)));
+    }
+
+    @Test
+    void validateAvailabilityShouldRejectNonCommercializableVariant() {
+        Product product = buildProduct(10L, true);
+        ProductVariant variant = buildVariant(1L, true, product);
+        when(productVariantRepository.findById(1L)).thenReturn(Optional.of(variant));
+
+        assertThrows(ConflictException.class,
+                () -> inventoryService.validateAvailability(Map.of(1L, 1)));
+    }
+
     private IngredientMovementRequestDTO request(Long ingredientId, MovementType type,
                                                  IngredientMovementReason reason, Double quantity,
                                                  String description) {
         return new IngredientMovementRequestDTO(ingredientId, type, reason, quantity, description);
+    }
+
+    private Product buildProduct(Long id, boolean active) {
+        Product product = new Product();
+        ReflectionTestUtils.setField(product, "id", id);
+        product.setName("Test product " + id);
+        product.setActive(active);
+        return product;
+    }
+
+    private ProductVariant buildVariant(Long id, boolean active, Product product, RecipeDetail... details) {
+        ProductVariant variant = new ProductVariant();
+        ReflectionTestUtils.setField(variant, "id", id);
+        variant.setSize("Mediana");
+        variant.setFlavor("Chocolate");
+        variant.setActive(active);
+        product.addVariant(variant);
+        for (RecipeDetail detail : details) {
+            variant.addRecipeDetail(detail);
+        }
+        return variant;
+    }
+
+    private RecipeDetail buildDetail(Long id, Ingredient ingredient, double quantity) {
+        RecipeDetail detail = new RecipeDetail();
+        ReflectionTestUtils.setField(detail, "id", id);
+        detail.setIngredient(ingredient);
+        detail.setQuantity(quantity);
+        return detail;
     }
 
     private Ingredient buildIngredient(Long id, String name, UnitOfMeasure unit, Double stock) {
