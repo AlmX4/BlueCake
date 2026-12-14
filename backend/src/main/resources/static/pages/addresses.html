@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mis direcciones | BlueCake</title>
+    <link rel="stylesheet" href="../css/base.css">
+    <link rel="stylesheet" href="../css/components.css">
+    <link rel="stylesheet" href="../css/store.css">
+</head>
+<body>
+    <header id="store-header"></header>
+    <main class="store-main">
+        <h1>Mis direcciones</h1>
+        <p class="auth-subtitle">Administra tus direcciones de entrega para pedidos a domicilio en Cúcuta.</p>
+        <noscript><p class="message message--error">Activa JavaScript para consultar y gestionar tus direcciones en BlueCake.</p></noscript>
+
+        <section id="access-error" class="card" aria-labelledby="access-error-title" hidden>
+            <h2 id="access-error-title">Acceso restringido</h2>
+            <p class="message message--error">La gestión de direcciones es exclusiva para cuentas de cliente.</p>
+            <div class="addresses-actions">
+                <a id="access-admin-link" class="button" href="../admin/index.html">Ir al panel de administración</a>
+                <a id="access-catalog-link" class="button button--secondary" href="../index.html">Ir al catálogo</a>
+            </div>
+        </section>
+
+        <div id="addresses-management" hidden>
+            <p id="addresses-status" class="message" role="status" aria-live="polite" hidden></p>
+            <p id="addresses-error" class="message" role="alert" aria-live="polite" hidden></p>
+
+            <div class="addresses-layout">
+                <section class="card" aria-labelledby="address-form-heading">
+                    <h2 id="address-form-heading">Nueva dirección</h2>
+                    <form id="address-form" method="post" novalidate>
+                        <div class="form-field">
+                            <label for="streetAddress">Dirección</label>
+                            <input id="streetAddress" name="streetAddress" type="text" maxlength="200" required autocomplete="street-address">
+                        </div>
+                        <div class="form-field">
+                            <label for="neighborhood">Barrio</label>
+                            <input id="neighborhood" name="neighborhood" type="text" maxlength="100" required>
+                        </div>
+                        <dl class="profile-meta">
+                            <dt class="profile-meta__label">Ciudad (cobertura fija)</dt>
+                            <dd class="profile-meta__value">Cúcuta</dd>
+                        </dl>
+                        <div class="form-field">
+                            <label for="reference">Referencia complementaria (opcional)</label>
+                            <textarea id="reference" name="reference" maxlength="255" rows="3"></textarea>
+                        </div>
+                        <div class="addresses-actions">
+                            <button id="address-submit" class="button" type="submit" disabled>Guardar dirección</button>
+                            <button id="address-cancel" class="button button--secondary" type="button" hidden>Cancelar edición</button>
+                        </div>
+                    </form>
+                </section>
+
+                <section class="card" aria-labelledby="address-list-heading">
+                    <h2 id="address-list-heading">Mis direcciones registradas</h2>
+                    <p id="addresses-list-status" role="status" aria-live="polite"></p>
+                    <div id="addresses-table" class="table-scroll" role="region" aria-labelledby="address-list-heading" tabindex="0" hidden>
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Dirección</th>
+                                    <th scope="col">Barrio</th>
+                                    <th scope="col">Ciudad</th>
+                                    <th scope="col">Referencia</th>
+                                    <th scope="col">Acciones</th>
+                                </tr>
+                            </thead>
+                            <tbody id="addresses-rows"></tbody>
+                        </table>
+                    </div>
+                    <button id="reload-addresses" class="button button--secondary addresses-reload" type="button">Recargar lista</button>
+                </section>
+            </div>
+        </div>
+    </main>
+    <footer id="store-footer"></footer>
+    <script type="module" src="../js/store/addresses.js"></script>
+</body>
+</html>

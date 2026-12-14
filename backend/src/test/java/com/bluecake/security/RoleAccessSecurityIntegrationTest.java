@@ -1,5 +1,6 @@
 package com.bluecake.security;
 
+import com.bluecake.dto.address.AddressResponseDTO;
 import com.bluecake.dto.category.CategoryResponseDTO;
 import com.bluecake.dto.product.ProductDetailResponseDTO;
 import com.bluecake.dto.product.ProductSummaryResponseDTO;
@@ -8,6 +9,7 @@ import com.bluecake.dto.user.UserResponseDTO;
 import com.bluecake.entity.User;
 import com.bluecake.enums.Role;
 import com.bluecake.repository.UserRepository;
+import com.bluecake.service.AddressService;
 import com.bluecake.service.CategoryService;
 import com.bluecake.service.ProductService;
 import com.bluecake.service.UserService;
@@ -77,6 +79,9 @@ class RoleAccessSecurityIntegrationTest {
 
     @MockitoBean
     private UserService userService;
+
+    @MockitoBean
+    private AddressService addressService;
 
     private User clientUser;
     private User adminUser;
@@ -204,10 +209,20 @@ class RoleAccessSecurityIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.route").value("client-order-payments-5"));
 
+        when(addressService.listMyAddresses()).thenReturn(List.of(
+                new AddressResponseDTO(1L, "Calle 10 # 3-25", "Centro", "Cúcuta", "Casa blanca")));
+
+        mockMvc.perform(get("/api/addresses"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401))
+                .andExpect(jsonPath("$.message").value(AUTH_REQUIRED_MSG));
+
         mockMvc.perform(get("/api/addresses")
                         .header("Authorization", "Bearer " + clientToken))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.route").value("client-addresses"));
+                .andExpect(jsonPath("$[0].id").value(1))
+                .andExpect(jsonPath("$[0].streetAddress").value("Calle 10 # 3-25"))
+                .andExpect(jsonPath("$[0].city").value("Cúcuta"));
 
         mockMvc.perform(get("/api/cart")
                         .header("Authorization", "Bearer " + adminToken))
@@ -460,11 +475,6 @@ class RoleAccessSecurityIntegrationTest {
         Map<String, Object> checkOwner(@PathVariable Long ownerId) {
             currentUserProvider.assertOwner(ownerId);
             return Map.of("ownerId", ownerId);
-        }
-
-        @GetMapping("/api/addresses")
-        Map<String, Object> clientAddresses() {
-            return Map.of("route", "client-addresses");
         }
 
         @GetMapping("/api/admin/reports/summary")
