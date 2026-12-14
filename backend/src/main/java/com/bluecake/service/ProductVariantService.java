@@ -42,6 +42,13 @@ public class ProductVariantService {
                 .toList();
     }
 
+    @Transactional(readOnly = true)
+    public List<VariantResponseDTO> listActive(Long productId) {
+        return variantRepository.findAllByProductIdAndActiveTrueOrderByIdAsc(productId).stream()
+                .map(this::toResponse)
+                .toList();
+    }
+
     @Transactional
     public VariantResponseDTO create(Long productId, VariantRequestDTO request) {
         Product product = productRepository.findById(productId)

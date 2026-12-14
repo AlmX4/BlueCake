@@ -1,5 +1,6 @@
 package com.bluecake.service;
 
+import com.bluecake.dto.product.ProductDetailResponseDTO;
 import com.bluecake.dto.product.ProductRequestDTO;
 import com.bluecake.dto.product.ProductResponseDTO;
 import com.bluecake.dto.product.ProductSummaryResponseDTO;
@@ -27,13 +28,16 @@ public class ProductService {
     private final CategoryRepository categoryRepository;
     private final ProductVariantRepository variantRepository;
     private final InventoryService inventoryService;
+    private final ProductVariantService productVariantService;
 
     public ProductService(ProductRepository productRepository, CategoryRepository categoryRepository,
-                          ProductVariantRepository variantRepository, InventoryService inventoryService) {
+                          ProductVariantRepository variantRepository, InventoryService inventoryService,
+                          ProductVariantService productVariantService) {
         this.productRepository = productRepository;
         this.categoryRepository = categoryRepository;
         this.variantRepository = variantRepository;
         this.inventoryService = inventoryService;
+        this.productVariantService = productVariantService;
     }
 
     @Transactional(readOnly = true)
@@ -69,6 +73,17 @@ public class ProductService {
         Category category = product.getCategory();
         return new ProductSummaryResponseDTO(product.getId(), product.getName(), category.getId(),
                 category.getName(), product.getImageUrl(), minPrice, available);
+    }
+
+    @Transactional(readOnly = true)
+    public ProductDetailResponseDTO getPublicDetail(Long id) {
+        Product product = productRepository.findById(id)
+                .filter(candidate -> Boolean.TRUE.equals(candidate.getActive()))
+                .orElseThrow(() -> new ResourceNotFoundException("Product not found"));
+
+        ProductResponseDTO details = toResponse(product);
+        return new ProductDetailResponseDTO(details.id(), details.categoryId(), details.categoryName(), details.name(),
+                details.description(), details.imageUrl(), details.active(), productVariantService.listActive(id));
     }
 
     @Transactional(readOnly = true)

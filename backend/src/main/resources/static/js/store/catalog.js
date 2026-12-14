@@ -2,7 +2,8 @@ import { request } from "../common/api.js";
 import { renderStoreFooter, renderStoreHeader } from "../common/layout.js";
 import { appPath, formatCop } from "../common/utils.js";
 
-const PLACEHOLDER = appPath("/assets/images/dessert-placeholder.svg");
+import { createProductImage } from "./product-image.js";
+
 const form = document.querySelector("#catalog-filters");
 const nameInput = document.querySelector("#catalog-name");
 const categorySelect = document.querySelector("#catalog-category");
@@ -18,33 +19,6 @@ function showFeedback(message, isError = false) {
     feedback.hidden = !message;
 }
 
-function productImage(product) {
-    const image = document.createElement("img");
-    image.loading = "lazy";
-    image.referrerPolicy = "no-referrer";
-    image.alt = product.name;
-    image.width = 640;
-    image.height = 400;
-
-    function showPlaceholder() {
-        image.alt = `Imagen no disponible de ${product.name}`;
-        image.src = PLACEHOLDER;
-    }
-
-    image.addEventListener("error", showPlaceholder, { once: true });
-    try {
-        const url = new URL(product.imageUrl);
-        if (!["https:", "http:"].includes(url.protocol)) {
-            showPlaceholder();
-        } else {
-            image.src = url.href;
-        }
-    } catch {
-        showPlaceholder();
-    }
-    return image;
-}
-
 function renderProducts(products) {
     results.replaceChildren();
     for (const product of products) {
@@ -54,11 +28,14 @@ function renderProducts(products) {
         const category = document.createElement("p");
         const price = document.createElement("p");
         const availability = document.createElement("p");
-        heading.textContent = product.name;
+        const detailLink = document.createElement("a");
+        detailLink.href = appPath(`/pages/product.html?id=${product.id}`);
+        detailLink.textContent = product.name;
+        heading.append(detailLink);
         category.textContent = product.categoryName;
         price.textContent = product.minPrice === null ? "Precio no disponible" : `Desde ${formatCop(product.minPrice)}`;
         availability.textContent = product.available ? "Disponible" : "No disponible";
-        card.append(productImage(product), heading, category, price, availability);
+        card.append(createProductImage(product), heading, category, price, availability);
         results.append(card);
     }
 

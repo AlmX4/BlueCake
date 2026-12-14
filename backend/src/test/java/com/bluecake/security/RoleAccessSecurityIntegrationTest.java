@@ -1,6 +1,7 @@
 package com.bluecake.security;
 
 import com.bluecake.dto.category.CategoryResponseDTO;
+import com.bluecake.dto.product.ProductDetailResponseDTO;
 import com.bluecake.dto.product.ProductSummaryResponseDTO;
 import com.bluecake.dto.user.UpdateProfileRequestDTO;
 import com.bluecake.dto.user.UserResponseDTO;
@@ -111,14 +112,20 @@ class RoleAccessSecurityIntegrationTest {
                 .andExpect(jsonPath("$[0].name").value("Torta"))
                 .andExpect(jsonPath("$[0].available").value(false));
 
+        when(productService.getPublicDetail(42L)).thenReturn(new ProductDetailResponseDTO(
+                42L, 1L, "Tortas", "Torta", "Torta de prueba",
+                "https://example.test/torta.jpg", true, List.of()));
+
         mockMvc.perform(get("/api/products/42"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.route").value("public-product-42"));
+                .andExpect(jsonPath("$.id").value(42))
+                .andExpect(jsonPath("$.variants").isEmpty());
 
         mockMvc.perform(get("/api/products/42")
                         .header("Authorization", "Bearer " + expiredToken))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.route").value("public-product-42"));
+                .andExpect(jsonPath("$.id").value(42))
+                .andExpect(jsonPath("$.variants").isEmpty());
     }
 
     @Test
@@ -408,11 +415,6 @@ class RoleAccessSecurityIntegrationTest {
         @PostMapping("/api/categories")
         Map<String, Object> postCategories() {
             return Map.of("route", "post-categories");
-        }
-
-        @GetMapping("/api/products/{id}")
-        Map<String, Object> publicProductById(@PathVariable Long id) {
-            return Map.of("route", "public-product-" + id);
         }
 
         @GetMapping("/api/products/{id}/extra")
