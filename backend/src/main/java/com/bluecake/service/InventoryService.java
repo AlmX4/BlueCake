@@ -202,34 +202,43 @@ public class InventoryService {
         return capacity.min(MAX_AVAILABLE).intValueExact();
     }
 
+    public boolean hasValidRecipe(ProductVariant variant) {
+        return hasValidRecipe(variant.getRecipeDetails());
+    }
+
     private boolean isCommercializable(ProductVariant variant, List<RecipeDetail> details) {
-        if (!Boolean.TRUE.equals(variant.getActive())
-                || variant.getProduct() == null
-                || !Boolean.TRUE.equals(variant.getProduct().getActive())
-                || details.isEmpty()) {
+        return Boolean.TRUE.equals(variant.getActive())
+                && variant.getProduct() != null
+                && Boolean.TRUE.equals(variant.getProduct().getActive())
+                && hasValidRecipe(details)
+                && details.stream().map(RecipeDetail::getIngredient).allMatch(this::hasValidStock);
+    }
+
+    private boolean hasValidRecipe(List<RecipeDetail> details) {
+        if (details.isEmpty()) {
             return false;
         }
 
         for (RecipeDetail detail : details) {
             Ingredient ingredient = detail.getIngredient();
-            if (ingredient == null
-                    || !Boolean.TRUE.equals(ingredient.getActive())
-                    || !isNonNegative(ingredient.getStock())
+            if (ingredient == null || !Boolean.TRUE.equals(ingredient.getActive())
                     || !isNonNegative(detail.getQuantity())) {
                 return false;
             }
 
-            BigDecimal stock = normalize(ingredient.getStock());
             BigDecimal needed = normalize(detail.getQuantity());
-            if (needed.signum() <= 0) {
-                return false;
-            }
-            if (ingredient.getUnitOfMeasure() == UnitOfMeasure.UNIT
-                    && (!isWholeQuantity(stock) || !isWholeQuantity(needed))) {
+            if (needed.signum() <= 0 || (ingredient.getUnitOfMeasure() == UnitOfMeasure.UNIT
+                    && !isWholeQuantity(needed))) {
                 return false;
             }
         }
         return true;
+    }
+
+    private boolean hasValidStock(Ingredient ingredient) {
+        return isNonNegative(ingredient.getStock())
+                && (ingredient.getUnitOfMeasure() != UnitOfMeasure.UNIT
+                    || isWholeQuantity(normalize(ingredient.getStock())));
     }
 
     private BigDecimal normalize(double value) {

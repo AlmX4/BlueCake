@@ -2,27 +2,73 @@ package com.bluecake.service;
 
 import com.bluecake.dto.product.ProductRequestDTO;
 import com.bluecake.dto.product.ProductResponseDTO;
+import com.bluecake.dto.product.ProductSummaryResponseDTO;
 import com.bluecake.entity.Category;
 import com.bluecake.entity.Product;
+import com.bluecake.entity.ProductVariant;
 import com.bluecake.exception.BadRequestException;
 import com.bluecake.exception.ResourceNotFoundException;
 import com.bluecake.repository.CategoryRepository;
 import com.bluecake.repository.ProductRepository;
+import com.bluecake.repository.ProductVariantRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.net.URI;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 @Service
 public class ProductService {
 
     private final ProductRepository productRepository;
     private final CategoryRepository categoryRepository;
+    private final ProductVariantRepository variantRepository;
+    private final InventoryService inventoryService;
 
-    public ProductService(ProductRepository productRepository, CategoryRepository categoryRepository) {
+    public ProductService(ProductRepository productRepository, CategoryRepository categoryRepository,
+                          ProductVariantRepository variantRepository, InventoryService inventoryService) {
         this.productRepository = productRepository;
         this.categoryRepository = categoryRepository;
+        this.variantRepository = variantRepository;
+        this.inventoryService = inventoryService;
+    }
+
+    @Transactional(readOnly = true)
+    public List<ProductSummaryResponseDTO> listCatalog(Long categoryId, String name) {
+        List<Product> products = productRepository.findCatalogProducts(categoryId, namePattern(name));
+        if (products.isEmpty()) {
+            return List.of();
+        }
+
+        List<Long> productIds = products.stream().map(Product::getId).toList();
+        Map<Long, List<ProductVariant>> variantsByProduct = variantRepository
+                .findAllByProductIdInAndActiveTrue(productIds).stream()
+                .collect(Collectors.groupingBy(variant -> variant.getProduct().getId()));
+
+        return products.stream()
+                .map(product -> toSummary(product, variantsByProduct.getOrDefault(product.getId(), List.of())))
+                .toList();
+    }
+
+    private String namePattern(String name) {
+        if (name == null || name.isBlank()) {
+            return null;
+        }
+        String text = name.strip().replace("!", "!!").replace("%", "!%").replace("_", "!_");
+        return "%" + text + "%";
+    }
+
+    private ProductSummaryResponseDTO toSummary(Product product, List<ProductVariant> activeVariants) {
+        BigDecimal minPrice = activeVariants.stream().filter(inventoryService::hasValidRecipe)
+                .map(ProductVariant::getPrice).min(BigDecimal::compareTo).orElse(null);
+        boolean available = activeVariants.stream().anyMatch(
+                variant -> inventoryService.calculateAvailableQuantity(variant) > 0);
+        Category category = product.getCategory();
+        return new ProductSummaryResponseDTO(product.getId(), product.getName(), category.getId(),
+                category.getName(), product.getImageUrl(), minPrice, available);
     }
 
     @Transactional(readOnly = true)

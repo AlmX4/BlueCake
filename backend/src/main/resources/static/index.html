@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Catálogo | BlueCake</title>
+    <link rel="stylesheet" href="css/base.css">
+    <link rel="stylesheet" href="css/components.css">
+    <link rel="stylesheet" href="css/store.css">
+</head>
+<body>
+    <header id="store-header"></header>
+    <main class="store-main">
+        <h1>Catálogo de postres</h1>
+        <noscript><p>Activa JavaScript para consultar el catálogo.</p></noscript>
+        <form id="catalog-filters" class="catalog-filters" method="get" role="search" aria-label="Buscar postres" hidden>
+            <div class="form-field">
+                <label for="catalog-name">Nombre del postre</label>
+                <input id="catalog-name" name="name" type="search" maxlength="120">
+            </div>
+            <div class="form-field">
+                <label for="catalog-category">Categoría</label>
+                <select id="catalog-category" name="categoryId">
+                    <option value="">Todas las categorías</option>
+                </select>
+            </div>
+            <button type="submit" class="button">Buscar</button>
+        </form>
+        <p id="category-feedback" class="message message--warning" role="status" hidden></p>
+        <p id="catalog-feedback" class="message" role="status" hidden></p>
+        <section id="catalog-results" class="store-grid" aria-label="Postres del catálogo" aria-busy="false"></section>
+    </main>
+    <footer id="store-footer"></footer>
+    <script type="module" src="js/store/catalog.js"></script>
+</body>
+</html>
