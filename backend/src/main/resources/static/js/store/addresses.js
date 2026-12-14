@@ -195,21 +195,34 @@ function handleSubmit(event) {
         const savedLabel = isEdit ? "Dirección actualizada correctamente." : "Dirección guardada correctamente.";
         try {
             const list = await request(ADDRESSES_PATH, AUTH_OPTIONS);
-            addresses = Array.isArray(list) ? list : [saved];
+            if (!Array.isArray(list)) throw new Error("Invalid address list");
+            addresses = list;
             loadedOnce = true;
             setFormMode();
             renderAddresses();
             showBanner(statusBanner, savedLabel, "success");
         } catch (refreshError) {
             if (refreshError instanceof ApiError && refreshError.status === 401) throw refreshError;
-            upsertAddress(saved);
             setFormMode();
-            renderAddresses();
-            showBanner(
-                statusBanner,
-                `${savedLabel.slice(0, -1)}, pero no se pudo recargar la lista completa. Intenta recargar la lista.`,
-                "warning"
-            );
+            if (!loadedOnce) {
+                addresses = [];
+                rows.replaceChildren();
+                tableWrap.hidden = true;
+                listStatus.textContent = "No se pudieron cargar tus direcciones. Usa «Reintentar carga» para ver la lista completa.";
+                showBanner(
+                    statusBanner,
+                    `${savedLabel.slice(0, -1)}, pero no se pudo cargar la lista de direcciones. Usa «Reintentar carga» para ver todas tus direcciones.`,
+                    "warning"
+                );
+            } else {
+                upsertAddress(saved);
+                renderAddresses();
+                showBanner(
+                    statusBanner,
+                    `${savedLabel.slice(0, -1)}, pero no se pudo recargar la lista completa. Intenta recargar la lista.`,
+                    "warning"
+                );
+            }
         }
     }, "save", "Guardando...");
 }
