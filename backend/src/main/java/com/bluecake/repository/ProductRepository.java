@@ -15,6 +15,17 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
     @EntityGraph(attributePaths = "category")
     List<Product> findAllByOrderByNameAscIdAsc();
 
+    @EntityGraph(attributePaths = "category")
+    @Query("""
+            select p from Product p
+            where p.active = true
+              and (:categoryId is null or p.category.id = :categoryId)
+              and (:namePattern is null or p.name like :namePattern escape '!')
+            order by p.name, p.id
+            """)
+    List<Product> findCatalogProducts(@Param("categoryId") Long categoryId,
+                                      @Param("namePattern") String namePattern);
+
     @Modifying(clearAutomatically = true)
     @Query("""
             update Product p

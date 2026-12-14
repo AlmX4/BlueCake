@@ -1,12 +1,14 @@
 package com.bluecake.security;
 
 import com.bluecake.dto.category.CategoryResponseDTO;
+import com.bluecake.dto.product.ProductSummaryResponseDTO;
 import com.bluecake.dto.user.UpdateProfileRequestDTO;
 import com.bluecake.dto.user.UserResponseDTO;
 import com.bluecake.entity.User;
 import com.bluecake.enums.Role;
 import com.bluecake.repository.UserRepository;
 import com.bluecake.service.CategoryService;
+import com.bluecake.service.ProductService;
 import com.bluecake.service.UserService;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
@@ -70,6 +72,9 @@ class RoleAccessSecurityIntegrationTest {
     private CategoryService categoryService;
 
     @MockitoBean
+    private ProductService productService;
+
+    @MockitoBean
     private UserService userService;
 
     private User clientUser;
@@ -98,9 +103,13 @@ class RoleAccessSecurityIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].name").value("Tortas"));
 
+        when(productService.listCatalog(null, null)).thenReturn(List.of(
+                new ProductSummaryResponseDTO(1L, "Torta", 1L, "Tortas", "https://example.test/torta.jpg", null, false)));
+
         mockMvc.perform(get("/api/products"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.route").value("public-products"));
+                .andExpect(jsonPath("$[0].name").value("Torta"))
+                .andExpect(jsonPath("$[0].available").value(false));
 
         mockMvc.perform(get("/api/products/42"))
                 .andExpect(status().isOk())
@@ -399,11 +408,6 @@ class RoleAccessSecurityIntegrationTest {
         @PostMapping("/api/categories")
         Map<String, Object> postCategories() {
             return Map.of("route", "post-categories");
-        }
-
-        @GetMapping("/api/products")
-        Map<String, Object> publicProducts() {
-            return Map.of("route", "public-products");
         }
 
         @GetMapping("/api/products/{id}")

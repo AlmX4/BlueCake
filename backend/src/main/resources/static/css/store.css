@@ -111,3 +111,32 @@
         width: auto;
     }
 }
+
+.catalog-filters {
+    display: grid;
+    gap: var(--space-3);
+    margin-block: var(--space-4);
+}
+
+.catalog-filters .form-field {
+    margin: 0;
+}
+
+.catalog-card img {
+    width: 100%;
+    aspect-ratio: 16 / 10;
+    object-fit: cover;
+    border-radius: var(--radius);
+    margin-bottom: var(--space-3);
+}
+
+.catalog-card :last-child {
+    margin-bottom: 0;
+}
+
+@media (min-width: 768px) {
+    .catalog-filters {
+        grid-template-columns: minmax(12rem, 2fr) minmax(10rem, 1fr) auto;
+        align-items: end;
+    }
+}
