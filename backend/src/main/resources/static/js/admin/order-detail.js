@@ -1,14 +1,17 @@
 import { ApiError, request } from "../common/api.js";
 import { requireRole } from "../common/auth.js";
+import { bindOrderCancellation } from "../common/order-cancellation.js";
 import { renderAdminLayout } from "../common/layout.js";
 import { formatCop, formatDate, statusLabel } from "../common/utils.js";
 
 const heading = document.getElementById("order-heading");
 const feedback = document.getElementById("order-feedback");
 const statusMessage = document.getElementById("order-status");
+let updateCancellation;
 
 function renderValues(id, entries) {
     const list = document.getElementById(id);
+    list.replaceChildren();
     for (const [label, value] of entries) {
         const term = document.createElement("dt");
         const description = document.createElement("dd");
@@ -25,6 +28,7 @@ function renderOrder(order) {
         ["Cliente", `#${order.userId}`],
         ["Estado", state],
         ["Creado", formatDate(order.createdAt)],
+        ...(order.cancelledAt ? [["Cancelado", formatDate(order.cancelledAt)]] : []),
         ["Subtotal", formatCop(order.subtotal)],
         ["Domicilio", formatCop(order.deliveryFee)],
         ["Total", formatCop(order.total)]
@@ -42,6 +46,7 @@ function renderOrder(order) {
     ]);
 
     const rows = document.getElementById("order-item-rows");
+    rows.replaceChildren();
     for (const item of order.items) {
         const row = rows.insertRow();
         for (const value of [item.productName, item.size, item.flavor, item.quantity, formatCop(item.unitPrice), formatCop(item.subtotal)]) {
@@ -49,6 +54,7 @@ function renderOrder(order) {
         }
     }
     document.getElementById("order-content").hidden = false;
+    updateCancellation(order);
 }
 
 function showError(message) {
@@ -63,9 +69,17 @@ async function loadOrder() {
         return;
     }
 
+    const orderPath = `/admin/orders/${id}`;
+    updateCancellation = bindOrderCancellation({
+        button: document.getElementById("cancel-order"),
+        statusMessage: document.getElementById("order-cancel-status"),
+        errorMessage: feedback,
+        orderPath,
+        renderOrder
+    });
     statusMessage.textContent = "Cargando pedido...";
     try {
-        renderOrder(await request(`/admin/orders/${id}`, { authenticated: true }));
+        renderOrder(await request(orderPath, { authenticated: true }));
     } catch (error) {
         const messages = {
             400: "El número del pedido no es válido.",

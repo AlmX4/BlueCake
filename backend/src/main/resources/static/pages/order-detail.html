@@ -29,8 +29,10 @@
             <p><a href="orders.html">Volver a mis pedidos</a></p>
             <div class="cart-actions">
                 <a id="order-payment-link" class="button" href="payment.html" hidden>Pagar pedido</a>
+                <button id="cancel-order" class="button button--secondary" type="button" disabled hidden>Cancelar pedido</button>
             </div>
             <p id="order-status" class="message" role="status" aria-live="polite" hidden></p>
+            <p id="order-cancel-status" class="message message--success" role="status" hidden></p>
             <p id="order-error" class="message message--error" role="alert" aria-live="polite" hidden></p>
 
             <div id="order-content" hidden>

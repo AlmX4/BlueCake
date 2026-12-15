@@ -29,6 +29,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 
 /**
  * Business service for inventory: validates manual movements, updates ingredient stock
@@ -296,6 +297,48 @@ public class InventoryService {
                     "Order confirmation #" + order.getId(),
                     createdAt);
             ingredientMovementRepository.save(movement);
+        }
+    }
+
+    @Transactional
+    public void restoreForCancelledOrder(Order order, LocalDateTime cancelledAt) {
+        List<IngredientMovement> originalMovements = ingredientMovementRepository.findByOrderIdAndTypeAndReason(
+                order.getId(), MovementType.OUT, IngredientMovementReason.ORDER_CONFIRMATION);
+        if (originalMovements.isEmpty()) {
+            throw new ConflictException("Confirmed order has no inventory movements to restore");
+        }
+
+        // Use the recorded consumption, ordered by ingredient ID as in confirmation.
+        Map<Long, BigDecimal> quantities = new TreeMap<>();
+        for (IngredientMovement movement : originalMovements) {
+            BigDecimal quantity = normalizeQuantity(movement.getQuantity());
+            quantities.merge(movement.getIngredient().getId(), quantity, BigDecimal::add);
+        }
+
+        for (Map.Entry<Long, BigDecimal> entry : quantities.entrySet()) {
+            Ingredient ingredient = ingredientRepository.findByIdForUpdate(entry.getKey())
+                    .orElseThrow(() -> new ConflictException("Ingredient to restore was not found"));
+            entityManager.refresh(ingredient, LockModeType.PESSIMISTIC_WRITE);
+            BigDecimal quantity = entry.getValue();
+            if (!hasValidStock(ingredient)
+                    || (ingredient.getUnitOfMeasure() == UnitOfMeasure.UNIT && !isWholeQuantity(quantity))) {
+                throw new ConflictException("Ingredient stock or original consumption is invalid");
+            }
+
+            BigDecimal restoredStock = normalizeStock(ingredient.getStock()).add(quantity);
+            double stockValue = restoredStock.doubleValue();
+            if (!Double.isFinite(stockValue) || BigDecimal.valueOf(stockValue).compareTo(restoredStock) != 0) {
+                throw new BadRequestException("Resulting stock cannot be represented as a Double without precision loss");
+            }
+            double movementValue = quantity.doubleValue();
+            if (!Double.isFinite(movementValue) || BigDecimal.valueOf(movementValue).compareTo(quantity) != 0) {
+                throw new ConflictException("Restored ingredient quantity cannot be represented as a Double without precision loss");
+            }
+
+            ingredient.setStock(stockValue);
+            ingredientMovementRepository.save(new IngredientMovement(
+                    ingredient, order, MovementType.IN, IngredientMovementReason.ORDER_CANCELLATION,
+                    movementValue, "Order cancellation #" + order.getId(), cancelledAt));
         }
     }
 

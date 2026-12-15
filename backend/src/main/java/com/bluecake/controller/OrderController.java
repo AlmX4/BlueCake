@@ -84,6 +84,24 @@ public class OrderController {
         return orderService.getMyOrder(id);
     }
 
+    @PostMapping({"/orders/{id}/cancel", "/admin/orders/{id}/cancel"})
+    @Operation(summary = "Cancel a pending or confirmed order before preparation",
+            description = "Clients cancel their own orders and administrators may cancel any order. Cancelling a confirmed order restores its original ingredient consumption and refunds its approved payment.")
+    @ApiResponse(responseCode = "200", description = "Order cancelled")
+    @ApiResponse(responseCode = "400", description = "Invalid order id or resulting stock",
+            content = @Content(schema = @Schema(implementation = ErrorResponseDTO.class)))
+    @ApiResponse(responseCode = "401", description = "Authentication required",
+            content = @Content(schema = @Schema(implementation = ErrorResponseDTO.class)))
+    @ApiResponse(responseCode = "403", description = "Required role missing or order belongs to another client",
+            content = @Content(schema = @Schema(implementation = ErrorResponseDTO.class)))
+    @ApiResponse(responseCode = "404", description = "Order not found",
+            content = @Content(schema = @Schema(implementation = ErrorResponseDTO.class)))
+    @ApiResponse(responseCode = "409", description = "Order state or historical data prevents cancellation",
+            content = @Content(schema = @Schema(implementation = ErrorResponseDTO.class)))
+    public OrderResponseDTO cancelOrder(@PathVariable @Positive Long id) {
+        return orderService.cancelOrder(id);
+    }
+
     @GetMapping("/admin/orders")
     @Operation(summary = "List customer orders filtered by status and order creation dates")
     @ApiResponse(responseCode = "200", description = "Matching order summaries")

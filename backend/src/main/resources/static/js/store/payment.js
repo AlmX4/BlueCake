@@ -24,6 +24,7 @@ let orderId = null;
 let order = null;
 let payments = [];
 let busy = false;
+let requiresNewOrder = false;
 
 function isValidOrderId(value) {
     return /^[1-9]\d{0,18}$/u.test(value ?? "")
@@ -96,12 +97,14 @@ function updateActions() {
     const pending = order?.status === "PENDING";
     notPendingMessage.hidden = pending;
     actions.hidden = !pending;
-    approveButton.disabled = busy || !pending;
-    rejectButton.disabled = busy || !pending;
+    approveButton.disabled = busy || !pending || requiresNewOrder;
+    rejectButton.disabled = busy || !pending || requiresNewOrder;
 }
 
 function renderOrder() {
     orderNumber.textContent = `#${order.id}`;
+    byId("payment-order-detail-link").href =
+        `${appPath("/pages/order-detail.html")}?${new URLSearchParams({ id: order.id })}`;
     renderValues([
         ["Estado", statusLabel(order.status)],
         ["Total", formatCop(order.total)],
@@ -170,7 +173,7 @@ function rejectionMessage(result) {
 }
 
 async function simulate(approved) {
-    if (busy || order?.status !== "PENDING") {
+    if (busy || requiresNewOrder || order?.status !== "PENDING") {
         return;
     }
 
@@ -206,6 +209,12 @@ async function simulate(approved) {
             showHistoryError("El intento de pago quedó registrado como rechazado, pero no se pudo actualizar el historial. Recarga la página para ver los datos actualizados.");
         }
     } catch (error) {
+        if (error instanceof ApiError && error.status === 409
+                && error.message === "Delivery date must be at least 48 hours before confirmation") {
+            requiresNewOrder = true;
+            showError("La entrega ya no cumple el mínimo de 48 horas. Abre el detalle, cancela el pedido y crea uno nuevo con otra fecha.");
+            return;
+        }
         const text = errorMessageText(error);
         try {
             await fetchAndRender();

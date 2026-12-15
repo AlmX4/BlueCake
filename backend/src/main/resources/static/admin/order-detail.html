@@ -21,8 +21,10 @@
             <div id="order-workspace" hidden>
                 <p><a href="orders.html">Volver a pedidos</a></p>
                 <p id="order-status" role="status"></p>
+                <p id="order-cancel-status" class="message message--success" role="status" hidden></p>
                 <p id="order-feedback" class="message message--error" role="alert" hidden></p>
                 <div id="order-content" hidden>
+                    <p><button id="cancel-order" class="button button--secondary" type="button" disabled hidden>Cancelar pedido</button></p>
                     <div class="order-detail-grid">
                         <section class="card" aria-labelledby="order-summary">
                             <h2 id="order-summary">Datos del pedido</h2>

@@ -1,5 +1,6 @@
 import { ApiError, request } from "../common/api.js";
 import { getSession, requireRole } from "../common/auth.js";
+import { bindOrderCancellation } from "../common/order-cancellation.js";
 import { renderStoreFooter, renderStoreHeader } from "../common/layout.js";
 import { appPath, formatCop, formatDate, statusLabel } from "../common/utils.js";
 
@@ -9,6 +10,7 @@ const statusMessage = byId("order-status");
 const errorMessage = byId("order-error");
 const content = byId("order-content");
 const orderNumber = byId("order-number");
+let updateCancellation;
 
 function clearError() {
     errorMessage.hidden = true;
@@ -85,7 +87,10 @@ function renderOrder(order) {
 
     const paymentLink = byId("order-payment-link");
     paymentLink.href = `${appPath("/pages/payment.html")}?${new URLSearchParams({ id: order.id })}`;
-    paymentLink.hidden = order.status !== "PENDING";
+    const refunded = order.status === "CANCELLED" && Boolean(order.confirmedAt);
+    paymentLink.textContent = refunded ? "Ver reembolso" : "Pagar pedido";
+    paymentLink.hidden = order.status !== "PENDING" && !refunded;
+    updateCancellation(order);
 
     content.hidden = false;
 }
@@ -103,10 +108,18 @@ async function loadOrder() {
     }
 
     clearError();
+    const orderPath = `/orders/${id}`;
+    updateCancellation = bindOrderCancellation({
+        button: byId("cancel-order"),
+        statusMessage: byId("order-cancel-status"),
+        errorMessage,
+        orderPath,
+        renderOrder
+    });
     statusMessage.textContent = "Cargando pedido...";
     statusMessage.hidden = false;
     try {
-        renderOrder(await request(`/orders/${id}`, { authenticated: true }));
+        renderOrder(await request(orderPath, { authenticated: true }));
     } catch (error) {
         const messages = {
             401: "Tu sesión expiró. Inicia sesión de nuevo.",
