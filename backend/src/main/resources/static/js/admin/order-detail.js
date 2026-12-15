@@ -7,6 +7,17 @@ import { formatCop, formatDate, statusLabel } from "../common/utils.js";
 const heading = document.getElementById("order-heading");
 const feedback = document.getElementById("order-feedback");
 const statusMessage = document.getElementById("order-status");
+const advanceButton = document.getElementById("advance-order");
+const cancelButton = document.getElementById("cancel-order");
+const productionActions = new Map([
+    ["CONFIRMED", { status: "IN_PREPARATION", label: "Iniciar preparación" }],
+    ["IN_PREPARATION", { status: "READY", label: "Marcar como listo" }],
+    ["READY", { status: "SHIPPED", label: "Registrar despacho" }],
+    ["SHIPPED", { status: "DELIVERED", label: "Registrar entrega" }]
+]);
+let currentOrder;
+let updating = false;
+let needsReload = false;
 let updateCancellation;
 
 function renderValues(id, entries) {
@@ -22,12 +33,14 @@ function renderValues(id, entries) {
 }
 
 function renderOrder(order) {
+    currentOrder = order;
     heading.textContent = `Pedido #${order.id}`;
     const state = order.status === "CONFIRMED" ? "Confirmado · Por preparar" : statusLabel(order.status);
     renderValues("order-summary-values", [
         ["Cliente", `#${order.userId}`],
         ["Estado", state],
         ["Creado", formatDate(order.createdAt)],
+        ...(order.deliveredAt ? [["Entrega efectiva", formatDate(order.deliveredAt)]] : []),
         ...(order.cancelledAt ? [["Cancelado", formatDate(order.cancelledAt)]] : []),
         ["Subtotal", formatCop(order.subtotal)],
         ["Domicilio", formatCop(order.deliveryFee)],
@@ -55,11 +68,64 @@ function renderOrder(order) {
     }
     document.getElementById("order-content").hidden = false;
     updateCancellation(order);
+    updateProductionAction();
+}
+
+function updateProductionAction() {
+    const action = productionActions.get(currentOrder?.status);
+    advanceButton.hidden = !action;
+    advanceButton.disabled = !action || updating || needsReload;
+    advanceButton.textContent = action?.label ?? "";
 }
 
 function showError(message) {
     feedback.textContent = message;
     feedback.hidden = false;
+}
+
+async function advanceOrder(orderPath) {
+    const action = productionActions.get(currentOrder?.status);
+    if (!action || advanceButton.disabled || (!cancelButton.hidden && cancelButton.disabled)) return;
+    if (!window.confirm(`¿${action.label} para el pedido #${currentOrder.id}?`)) return;
+
+    updating = true;
+    updateProductionAction();
+    cancelButton.disabled = true;
+    feedback.hidden = true;
+    document.getElementById("order-cancel-status").hidden = true;
+    statusMessage.textContent = "Registrando el cambio...";
+
+    try {
+        const order = await request(`${orderPath}/status`, {
+            method: "PATCH",
+            authenticated: true,
+            body: { status: action.status }
+        });
+        renderOrder(order);
+        statusMessage.textContent = `Estado actualizado: ${statusLabel(order.status)}.`;
+    } catch (error) {
+        statusMessage.textContent = "";
+        if (error instanceof ApiError && [401, 403].includes(error.status)) {
+            needsReload = true;
+            showError("No tienes permiso para actualizar este pedido. Verifica tu sesión.");
+            return;
+        }
+        try {
+            const order = await request(orderPath, { authenticated: true });
+            renderOrder(order);
+            if (order.status === action.status) {
+                statusMessage.textContent = `Estado actual: ${statusLabel(order.status)}.`;
+            } else {
+                showError("No se completó el cambio. Revisa el estado actual y los movimientos de postres del pedido.");
+            }
+        } catch {
+            needsReload = true;
+            showError("No se pudo confirmar el estado del pedido. Recarga la página antes de volver a intentar.");
+        }
+    } finally {
+        updating = false;
+        updateProductionAction();
+    }
 }
 
 async function loadOrder() {
@@ -71,12 +137,13 @@ async function loadOrder() {
 
     const orderPath = `/admin/orders/${id}`;
     updateCancellation = bindOrderCancellation({
-        button: document.getElementById("cancel-order"),
+        button: cancelButton,
         statusMessage: document.getElementById("order-cancel-status"),
         errorMessage: feedback,
         orderPath,
         renderOrder
     });
+    advanceButton.addEventListener("click", () => void advanceOrder(orderPath));
     statusMessage.textContent = "Cargando pedido...";
     try {
         renderOrder(await request(orderPath, { authenticated: true }));
