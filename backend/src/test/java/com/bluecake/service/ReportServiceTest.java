@@ -159,8 +159,6 @@ class ReportServiceTest {
         assertThrows(BadRequestException.class,
                 () -> reportService.getSalesSummary(null, LocalDate.of(999, 12, 31)));
         assertThrows(BadRequestException.class,
-                () -> reportService.getSalesSummary(null, LocalDate.of(9999, 12, 31)));
-        assertThrows(BadRequestException.class,
                 () -> reportService.getSalesSummary(null, LocalDate.of(10000, 1, 1)));
 
         verify(reportRepository, never()).sumEffectiveSales(any(), any(), any(), any(), any());
@@ -168,19 +166,40 @@ class ReportServiceTest {
     }
 
     @Test
-    void shouldAcceptBoundaryMysqlDatetimeDates() {
+    void shouldAcceptMaxMysqlDateAsEndDateWithoutOverflowingEndExclusive() {
         LocalDate minDate = LocalDate.of(1000, 1, 1);
-        LocalDate maxEndDate = LocalDate.of(9999, 12, 30);
+        LocalDate maxDate = LocalDate.of(9999, 12, 31);
 
+        // endDate = 9999-12-31 alone -> endExclusive is null
+        when(reportRepository.sumEffectiveSales(
+                OrderStatus.DELIVERED, PaymentStatus.APPROVED, PaymentStatus.REFUNDED, null, null))
+                .thenReturn(new BigDecimal("55000.00"));
+        when(reportRepository.countOrders(null, null)).thenReturn(1L);
+
+        ReportSummaryResponseDTO onlyMaxEnd = reportService.getSalesSummary(null, maxDate);
+        assertEquals(new BigDecimal("55000.00"), onlyMaxEnd.totalSales());
+        assertEquals(1L, onlyMaxEnd.totalOrders());
+
+        // startDate = 1000-01-01, endDate = 9999-12-31 -> startInclusive = 1000-01-01T00:00, endExclusive = null
         when(reportRepository.sumEffectiveSales(
                 OrderStatus.DELIVERED, PaymentStatus.APPROVED, PaymentStatus.REFUNDED,
-                minDate.atStartOfDay(), maxEndDate.plusDays(1).atStartOfDay()))
+                minDate.atStartOfDay(), null))
                 .thenReturn(BigDecimal.ZERO);
-        when(reportRepository.countOrders(minDate.atStartOfDay(), maxEndDate.plusDays(1).atStartOfDay()))
-                .thenReturn(0L);
+        when(reportRepository.countOrders(minDate.atStartOfDay(), null)).thenReturn(0L);
 
-        ReportSummaryResponseDTO result = reportService.getSalesSummary(minDate, maxEndDate);
-        assertEquals(new BigDecimal("0.00"), result.totalSales());
-        assertEquals(0L, result.totalOrders());
+        ReportSummaryResponseDTO fullSupportedSpan = reportService.getSalesSummary(minDate, maxDate);
+        assertEquals(new BigDecimal("0.00"), fullSupportedSpan.totalSales());
+        assertEquals(0L, fullSupportedSpan.totalOrders());
+
+        // Same-day max range: startDate = 9999-12-31, endDate = 9999-12-31
+        when(reportRepository.sumEffectiveSales(
+                OrderStatus.DELIVERED, PaymentStatus.APPROVED, PaymentStatus.REFUNDED,
+                maxDate.atStartOfDay(), null))
+                .thenReturn(new BigDecimal("95000.00"));
+        when(reportRepository.countOrders(maxDate.atStartOfDay(), null)).thenReturn(2L);
+
+        ReportSummaryResponseDTO sameMaxDay = reportService.getSalesSummary(maxDate, maxDate);
+        assertEquals(new BigDecimal("95000.00"), sameMaxDay.totalSales());
+        assertEquals(2L, sameMaxDay.totalOrders());
     }
 }

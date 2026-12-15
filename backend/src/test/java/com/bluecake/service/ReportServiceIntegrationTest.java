@@ -270,6 +270,48 @@ class ReportServiceIntegrationTest {
         assertEquals(1L, after.totalOrders() - baseline.totalOrders());
     }
 
+    @Test
+    void shouldExcludeDeliveredOrderWithNullDeliveredAtFromUnfilteredSalesWhileCountingOrder() {
+        ReportSummaryResponseDTO baseline = reportService.getSalesSummary(null, null);
+
+        User client = createClient();
+        Order deliveredWithoutTimestamp = createOrder(
+                client, OrderStatus.DELIVERED,
+                new BigDecimal("50000.00"), new BigDecimal("5000.00"), new BigDecimal("55000.00"),
+                LocalDateTime.of(2019, 6, 12, 10, 0, 0),
+                null);
+        insertPayment(deliveredWithoutTimestamp.getId(), new BigDecimal("55000.00"),
+                PaymentStatus.APPROVED, LocalDateTime.of(2019, 6, 12, 10, 5, 0), null);
+
+        ReportSummaryResponseDTO after = reportService.getSalesSummary(null, null);
+        assertEquals(new BigDecimal("0.00"), after.totalSales().subtract(baseline.totalSales()));
+        assertEquals(1L, after.totalOrders() - baseline.totalOrders());
+    }
+
+    @Test
+    void shouldIncludeOrderOnMaxMysqlDate99991231WithoutOverflow() {
+        LocalDate maxDate = LocalDate.of(9999, 12, 31);
+        ReportSummaryResponseDTO baselineOnlyEnd = reportService.getSalesSummary(null, maxDate);
+        ReportSummaryResponseDTO baselineExactDay = reportService.getSalesSummary(maxDate, maxDate);
+
+        User client = createClient();
+        Order maxDateOrder = createOrder(
+                client, OrderStatus.DELIVERED,
+                new BigDecimal("70000.00"), new BigDecimal("5000.00"), new BigDecimal("75000.00"),
+                LocalDateTime.of(9999, 12, 31, 12, 0, 0),
+                LocalDateTime.of(9999, 12, 31, 23, 59, 59));
+        insertPayment(maxDateOrder.getId(), new BigDecimal("75000.00"),
+                PaymentStatus.APPROVED, LocalDateTime.of(9999, 12, 31, 12, 5, 0), null);
+
+        ReportSummaryResponseDTO afterExactDay = reportService.getSalesSummary(maxDate, maxDate);
+        assertEquals(new BigDecimal("75000.00"), afterExactDay.totalSales().subtract(baselineExactDay.totalSales()));
+        assertEquals(1L, afterExactDay.totalOrders() - baselineExactDay.totalOrders());
+
+        ReportSummaryResponseDTO afterOnlyEnd = reportService.getSalesSummary(null, maxDate);
+        assertEquals(new BigDecimal("75000.00"), afterOnlyEnd.totalSales().subtract(baselineOnlyEnd.totalSales()));
+        assertEquals(1L, afterOnlyEnd.totalOrders() - baselineOnlyEnd.totalOrders());
+    }
+
     private User createClient() {
         User user = new User();
         user.setFirstName("Report");
@@ -298,7 +340,8 @@ class ReportServiceIntegrationTest {
         order.setDeliveryFee(deliveryFee);
         order.setTotal(total);
         order.setCreatedAt(createdAt);
-        order.setDeliveryDate(createdAt.plusDays(3));
+        LocalDateTime deliveryDate = createdAt.getYear() >= 9999 ? createdAt : createdAt.plusDays(3);
+        order.setDeliveryDate(deliveryDate);
         order.setDeliveredAt(deliveredAt);
         order.setRecipientName("Report Recipient");
         order.setRecipientPhone("3001234567");

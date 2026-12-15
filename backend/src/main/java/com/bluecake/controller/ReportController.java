@@ -36,7 +36,7 @@ public class ReportController {
     @GetMapping("/summary")
     @Operation(
             summary = "Get sales summary indicators",
-            description = "Returns total effective sales (DELIVERED orders with an APPROVED non-refunded payment, filtered by deliveredAt, using historical total including delivery fee) and total registered orders (all statuses, filtered by createdAt). Restricted to ADMIN."
+            description = "Returns total effective sales (DELIVERED orders with a recorded deliveredAt timestamp and an APPROVED non-refunded payment, filtered by deliveredAt, using historical total including delivery fee) and total registered orders (all statuses, filtered by createdAt). Restricted to ADMIN."
     )
     @ApiResponses(value = {
             @ApiResponse(

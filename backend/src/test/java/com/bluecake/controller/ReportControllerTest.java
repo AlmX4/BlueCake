@@ -137,6 +137,35 @@ class ReportControllerTest {
     }
 
     @Test
+    void shouldAcceptMaxMysqlDate99991231AsEndDate() throws Exception {
+        when(reportRepository.sumEffectiveSales(
+                OrderStatus.DELIVERED, PaymentStatus.APPROVED, PaymentStatus.REFUNDED, null, null))
+                .thenReturn(new BigDecimal("85000.00"));
+        when(reportRepository.countOrders(null, null)).thenReturn(2L);
+
+        mockMvc.perform(get("/api/admin/reports/summary")
+                        .param("endDate", "9999-12-31")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalSales").value(85000.00))
+                .andExpect(jsonPath("$.totalOrders").value(2));
+
+        LocalDateTime maxStart = LocalDateTime.of(9999, 12, 31, 0, 0);
+        when(reportRepository.sumEffectiveSales(
+                OrderStatus.DELIVERED, PaymentStatus.APPROVED, PaymentStatus.REFUNDED, maxStart, null))
+                .thenReturn(new BigDecimal("45000.00"));
+        when(reportRepository.countOrders(maxStart, null)).thenReturn(1L);
+
+        mockMvc.perform(get("/api/admin/reports/summary")
+                        .param("startDate", "9999-12-31")
+                        .param("endDate", "9999-12-31")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalSales").value(45000.00))
+                .andExpect(jsonPath("$.totalOrders").value(1));
+    }
+
+    @Test
     void shouldReturn400ForInvalidDateStringsInvertedRangeAndOutOfBoundsDates() throws Exception {
         mockMvc.perform(get("/api/admin/reports/summary")
                         .param("startDate", "not-a-date")
@@ -161,7 +190,13 @@ class ReportControllerTest {
                 .andExpect(jsonPath("$.message").value("startDate must not be after endDate"));
 
         mockMvc.perform(get("/api/admin/reports/summary")
-                        .param("endDate", "9999-12-31")
+                        .param("startDate", "0999-12-31")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400));
+
+        mockMvc.perform(get("/api/admin/reports/summary")
+                        .param("endDate", "0999-12-31")
                         .header("Authorization", "Bearer " + adminToken))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.status").value(400));

@@ -19,6 +19,7 @@ public interface ReportRepository extends Repository<Order, Long> {
             SELECT COALESCE(SUM(o.total), 0)
             FROM Order o
             WHERE o.status = :deliveredStatus
+              AND o.deliveredAt IS NOT NULL
               AND (:startInclusive IS NULL OR o.deliveredAt >= :startInclusive)
               AND (:endExclusive IS NULL OR o.deliveredAt < :endExclusive)
               AND EXISTS (

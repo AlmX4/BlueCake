@@ -22,7 +22,7 @@ public class ReportService {
 
     private static final int MIN_SUPPORTED_YEAR = 1000;
     private static final int MAX_SUPPORTED_YEAR = 9999;
-    private static final LocalDate MAX_SUPPORTED_END_DATE = LocalDate.of(9999, 12, 30);
+    private static final LocalDate MAX_SUPPORTED_DATE = LocalDate.of(9999, 12, 31);
 
     private final ReportRepository reportRepository;
 
@@ -34,7 +34,9 @@ public class ReportService {
         validateDateFilters(startDate, endDate);
 
         LocalDateTime startInclusive = startDate != null ? startDate.atStartOfDay() : null;
-        LocalDateTime endExclusive = endDate != null ? endDate.plusDays(1).atStartOfDay() : null;
+        LocalDateTime endExclusive = (endDate == null || endDate.equals(MAX_SUPPORTED_DATE))
+                ? null
+                : endDate.plusDays(1).atStartOfDay();
 
         BigDecimal rawTotalSales = reportRepository.sumEffectiveSales(
                 OrderStatus.DELIVERED,
@@ -56,8 +58,8 @@ public class ReportService {
             throw new BadRequestException("startDate must be between 1000-01-01 and 9999-12-31");
         }
         if (endDate != null
-                && (endDate.getYear() < MIN_SUPPORTED_YEAR || endDate.isAfter(MAX_SUPPORTED_END_DATE))) {
-            throw new BadRequestException("endDate must be between 1000-01-01 and 9999-12-30");
+                && (endDate.getYear() < MIN_SUPPORTED_YEAR || endDate.getYear() > MAX_SUPPORTED_YEAR)) {
+            throw new BadRequestException("endDate must be between 1000-01-01 and 9999-12-31");
         }
         if (startDate != null && endDate != null && startDate.isAfter(endDate)) {
             throw new BadRequestException("startDate must not be after endDate");
