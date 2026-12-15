@@ -6,6 +6,7 @@ import com.bluecake.dto.category.CategoryResponseDTO;
 import com.bluecake.dto.product.ProductDetailResponseDTO;
 import com.bluecake.dto.product.ProductSummaryResponseDTO;
 import com.bluecake.dto.report.ReportSummaryResponseDTO;
+import com.bluecake.dto.report.TopProductResponseDTO;
 import com.bluecake.dto.user.UpdateProfileRequestDTO;
 import com.bluecake.dto.user.UserResponseDTO;
 import com.bluecake.entity.User;
@@ -276,6 +277,9 @@ class RoleAccessSecurityIntegrationTest {
         when(reportService.getSalesSummary(null, null)).thenReturn(
                 new ReportSummaryResponseDTO(new BigDecimal("115000.00"), 3L)
         );
+        when(reportService.getTopProducts(null, null)).thenReturn(List.of(
+                new TopProductResponseDTO(1L, "Torta de Chocolate", 12L)
+        ));
 
         mockMvc.perform(get("/api/admin/users"))
                 .andExpect(status().isUnauthorized())
@@ -287,6 +291,11 @@ class RoleAccessSecurityIntegrationTest {
                 .andExpect(jsonPath("$.status").value(401))
                 .andExpect(jsonPath("$.message").value(AUTH_REQUIRED_MSG));
 
+        mockMvc.perform(get("/api/admin/reports/top-products"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401))
+                .andExpect(jsonPath("$.message").value(AUTH_REQUIRED_MSG));
+
         mockMvc.perform(get("/api/admin/users")
                         .header("Authorization", "Bearer " + clientToken))
                 .andExpect(status().isForbidden())
@@ -294,6 +303,12 @@ class RoleAccessSecurityIntegrationTest {
                 .andExpect(jsonPath("$.message").value(ACCESS_DENIED_MSG));
 
         mockMvc.perform(get("/api/admin/reports/summary")
+                        .header("Authorization", "Bearer " + clientToken))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status").value(403))
+                .andExpect(jsonPath("$.message").value(ACCESS_DENIED_MSG));
+
+        mockMvc.perform(get("/api/admin/reports/top-products")
                         .header("Authorization", "Bearer " + clientToken))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.status").value(403))
@@ -317,6 +332,15 @@ class RoleAccessSecurityIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.totalSales").value(115000.00))
                 .andExpect(jsonPath("$.totalOrders").value(3));
+
+        mockMvc.perform(get("/api/admin/reports/top-products")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$").isArray())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].productId").value(1))
+                .andExpect(jsonPath("$[0].productName").value("Torta de Chocolate"))
+                .andExpect(jsonPath("$[0].unitsSold").value(12));
     }
 
     @Test

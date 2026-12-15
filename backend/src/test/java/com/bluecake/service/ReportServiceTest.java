@@ -1,6 +1,7 @@
 package com.bluecake.service;
 
 import com.bluecake.dto.report.ReportSummaryResponseDTO;
+import com.bluecake.dto.report.TopProductResponseDTO;
 import com.bluecake.enums.OrderStatus;
 import com.bluecake.enums.PaymentStatus;
 import com.bluecake.exception.BadRequestException;
@@ -10,13 +11,17 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -24,6 +29,8 @@ import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class ReportServiceTest {
+
+    private static final Pageable TOP_FIVE_PAGEABLE = PageRequest.of(0, 5);
 
     @Mock
     private ReportRepository reportRepository;
@@ -201,5 +208,174 @@ class ReportServiceTest {
         ReportSummaryResponseDTO sameMaxDay = reportService.getSalesSummary(maxDate, maxDate);
         assertEquals(new BigDecimal("95000.00"), sameMaxDay.totalSales());
         assertEquals(2L, sameMaxDay.totalOrders());
+    }
+
+    @Test
+    void shouldReturnFullHistoryTopProductsWhenNoDateFiltersProvided() {
+        List<TopProductResponseDTO> expected = List.of(
+                new TopProductResponseDTO(1L, "Torta de Chocolate", 14L),
+                new TopProductResponseDTO(2L, "Cheesecake de Fresa", 9L)
+        );
+        when(reportRepository.findTopProducts(
+                OrderStatus.DELIVERED, PaymentStatus.APPROVED, PaymentStatus.REFUNDED,
+                null, null, TOP_FIVE_PAGEABLE))
+                .thenReturn(expected);
+
+        List<TopProductResponseDTO> result = reportService.getTopProducts(null, null);
+
+        assertEquals(expected, result);
+        verify(reportRepository).findTopProducts(
+                OrderStatus.DELIVERED, PaymentStatus.APPROVED, PaymentStatus.REFUNDED,
+                null, null, TOP_FIVE_PAGEABLE);
+    }
+
+    @Test
+    void shouldApplyStartOfDayWhenOnlyStartDateProvidedForTopProducts() {
+        LocalDate start = LocalDate.of(2026, 12, 1);
+        LocalDateTime expectedStart = LocalDateTime.of(2026, 12, 1, 0, 0);
+        List<TopProductResponseDTO> expected = List.of(
+                new TopProductResponseDTO(3L, "Red Velvet", 6L)
+        );
+
+        when(reportRepository.findTopProducts(
+                OrderStatus.DELIVERED, PaymentStatus.APPROVED, PaymentStatus.REFUNDED,
+                expectedStart, null, TOP_FIVE_PAGEABLE))
+                .thenReturn(expected);
+
+        List<TopProductResponseDTO> result = reportService.getTopProducts(start, null);
+
+        assertEquals(expected, result);
+        verify(reportRepository).findTopProducts(
+                OrderStatus.DELIVERED, PaymentStatus.APPROVED, PaymentStatus.REFUNDED,
+                expectedStart, null, TOP_FIVE_PAGEABLE);
+    }
+
+    @Test
+    void shouldApplyExclusiveNextDayStartWhenOnlyEndDateProvidedForTopProducts() {
+        LocalDate end = LocalDate.of(2026, 12, 31);
+        LocalDateTime expectedEndExclusive = LocalDateTime.of(2027, 1, 1, 0, 0);
+        List<TopProductResponseDTO> expected = List.of(
+                new TopProductResponseDTO(4L, "Tres Leches", 11L)
+        );
+
+        when(reportRepository.findTopProducts(
+                OrderStatus.DELIVERED, PaymentStatus.APPROVED, PaymentStatus.REFUNDED,
+                null, expectedEndExclusive, TOP_FIVE_PAGEABLE))
+                .thenReturn(expected);
+
+        List<TopProductResponseDTO> result = reportService.getTopProducts(null, end);
+
+        assertEquals(expected, result);
+        verify(reportRepository).findTopProducts(
+                OrderStatus.DELIVERED, PaymentStatus.APPROVED, PaymentStatus.REFUNDED,
+                null, expectedEndExclusive, TOP_FIVE_PAGEABLE);
+    }
+
+    @Test
+    void shouldApplyInclusiveDateRangeWhenBothDatesProvidedForTopProducts() {
+        LocalDate start = LocalDate.of(2026, 12, 1);
+        LocalDate end = LocalDate.of(2026, 12, 31);
+        LocalDateTime expectedStart = LocalDateTime.of(2026, 12, 1, 0, 0);
+        LocalDateTime expectedEndExclusive = LocalDateTime.of(2027, 1, 1, 0, 0);
+        List<TopProductResponseDTO> expected = List.of(
+                new TopProductResponseDTO(1L, "Torta de Chocolate", 20L)
+        );
+
+        when(reportRepository.findTopProducts(
+                OrderStatus.DELIVERED, PaymentStatus.APPROVED, PaymentStatus.REFUNDED,
+                expectedStart, expectedEndExclusive, TOP_FIVE_PAGEABLE))
+                .thenReturn(expected);
+
+        List<TopProductResponseDTO> result = reportService.getTopProducts(start, end);
+
+        assertEquals(expected, result);
+        verify(reportRepository).findTopProducts(
+                OrderStatus.DELIVERED, PaymentStatus.APPROVED, PaymentStatus.REFUNDED,
+                expectedStart, expectedEndExclusive, TOP_FIVE_PAGEABLE);
+    }
+
+    @Test
+    void shouldAllowSameDayStartAndEndDateRangeForTopProducts() {
+        LocalDate sameDay = LocalDate.of(2026, 12, 15);
+        LocalDateTime expectedStart = LocalDateTime.of(2026, 12, 15, 0, 0);
+        LocalDateTime expectedEndExclusive = LocalDateTime.of(2026, 12, 16, 0, 0);
+        List<TopProductResponseDTO> expected = List.of(
+                new TopProductResponseDTO(5L, "Cupcake Vainilla", 3L)
+        );
+
+        when(reportRepository.findTopProducts(
+                OrderStatus.DELIVERED, PaymentStatus.APPROVED, PaymentStatus.REFUNDED,
+                expectedStart, expectedEndExclusive, TOP_FIVE_PAGEABLE))
+                .thenReturn(expected);
+
+        List<TopProductResponseDTO> result = reportService.getTopProducts(sameDay, sameDay);
+
+        assertEquals(expected, result);
+    }
+
+    @Test
+    void shouldReturnEmptyListWhenNoTopProductsFound() {
+        when(reportRepository.findTopProducts(
+                OrderStatus.DELIVERED, PaymentStatus.APPROVED, PaymentStatus.REFUNDED,
+                null, null, TOP_FIVE_PAGEABLE))
+                .thenReturn(List.of());
+
+        List<TopProductResponseDTO> result = reportService.getTopProducts(null, null);
+
+        assertTrue(result.isEmpty());
+    }
+
+    @Test
+    void shouldThrowBadRequestForTopProductsWhenStartDateIsAfterEndDate() {
+        LocalDate start = LocalDate.of(2026, 12, 20);
+        LocalDate end = LocalDate.of(2026, 12, 10);
+
+        BadRequestException ex = assertThrows(
+                BadRequestException.class,
+                () -> reportService.getTopProducts(start, end)
+        );
+        assertEquals("startDate must not be after endDate", ex.getMessage());
+        verify(reportRepository, never()).findTopProducts(any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void shouldRejectDatesOutsideSupportedMysqlDatetimeBoundsForTopProducts() {
+        assertThrows(BadRequestException.class,
+                () -> reportService.getTopProducts(LocalDate.of(999, 12, 31), null));
+        assertThrows(BadRequestException.class,
+                () -> reportService.getTopProducts(LocalDate.of(10000, 1, 1), null));
+        assertThrows(BadRequestException.class,
+                () -> reportService.getTopProducts(null, LocalDate.of(999, 12, 31)));
+        assertThrows(BadRequestException.class,
+                () -> reportService.getTopProducts(null, LocalDate.of(10000, 1, 1)));
+
+        verify(reportRepository, never()).findTopProducts(any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void shouldAcceptMaxMysqlDateAsEndDateForTopProductsWithoutOverflowingEndExclusive() {
+        LocalDate minDate = LocalDate.of(1000, 1, 1);
+        LocalDate maxDate = LocalDate.of(9999, 12, 31);
+        List<TopProductResponseDTO> expected = List.of(
+                new TopProductResponseDTO(7L, "Torta Especial", 5L)
+        );
+
+        when(reportRepository.findTopProducts(
+                OrderStatus.DELIVERED, PaymentStatus.APPROVED, PaymentStatus.REFUNDED,
+                null, null, TOP_FIVE_PAGEABLE))
+                .thenReturn(expected);
+        assertEquals(expected, reportService.getTopProducts(null, maxDate));
+
+        when(reportRepository.findTopProducts(
+                OrderStatus.DELIVERED, PaymentStatus.APPROVED, PaymentStatus.REFUNDED,
+                minDate.atStartOfDay(), null, TOP_FIVE_PAGEABLE))
+                .thenReturn(List.of());
+        assertTrue(reportService.getTopProducts(minDate, maxDate).isEmpty());
+
+        when(reportRepository.findTopProducts(
+                OrderStatus.DELIVERED, PaymentStatus.APPROVED, PaymentStatus.REFUNDED,
+                maxDate.atStartOfDay(), null, TOP_FIVE_PAGEABLE))
+                .thenReturn(expected);
+        assertEquals(expected, reportService.getTopProducts(maxDate, maxDate));
     }
 }
