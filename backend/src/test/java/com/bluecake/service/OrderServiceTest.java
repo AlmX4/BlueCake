@@ -3,11 +3,14 @@ package com.bluecake.service;
 import com.bluecake.dto.order.DeliveryResponseDTO;
 import com.bluecake.dto.order.OrderResponseDTO;
 import com.bluecake.dto.order.OrderSummaryResponseDTO;
+import com.bluecake.entity.Cart;
+import com.bluecake.entity.CartItem;
 import com.bluecake.entity.Order;
 import com.bluecake.entity.OrderItem;
 import com.bluecake.entity.ProductVariant;
 import com.bluecake.entity.User;
 import com.bluecake.enums.OrderStatus;
+import com.bluecake.exception.ConflictException;
 import com.bluecake.exception.ResourceNotFoundException;
 import com.bluecake.repository.CartItemRepository;
 import com.bluecake.repository.CartRepository;
@@ -24,12 +27,18 @@ import org.springframework.test.util.ReflectionTestUtils;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -123,6 +132,73 @@ class OrderServiceTest {
         when(orderRepository.findById(99L)).thenReturn(Optional.empty());
 
         assertThrows(ResourceNotFoundException.class, () -> orderService.getMyOrder(99L));
+    }
+
+    @Test
+    void confirmPurchaseShouldDeductStockClearCartAndConfirmOrder() {
+        Order order = buildOrder(5L, 10L, OrderStatus.PENDING, "55000.00");
+        order.addItem(buildItem(1L, buildVariant(101L), "Torta", "Mediana", "Chocolate",
+                2, "25000.00"));
+        Cart cart = buildCart(77L, 10L);
+        CartItem cartItem = buildCartItem(buildVariant(101L), 2);
+        cart.addItem(cartItem);
+        LocalDateTime now = LocalDateTime.of(2026, 12, 15, 12, 0);
+        when(cartRepository.findByUserIdForUpdate(10L)).thenReturn(Optional.of(cart));
+        when(cartItemRepository.findByCartIdOrderByIdAsc(77L)).thenReturn(List.of(cartItem));
+
+        orderService.confirmPurchase(order, now);
+
+        verify(inventoryService).deductForOrder(eq(order), eq(Map.of(101L, 2)), eq(now));
+        verify(cartItemRepository).deleteAll(List.of(cartItem));
+        verify(cartItemRepository).flush();
+        verify(addressService).validateDeliveryDateForConfirmation(order.getDeliveryDate(), now);
+        assertEquals(OrderStatus.CONFIRMED, order.getStatus());
+        assertEquals(now, order.getConfirmedAt());
+        assertTrue(cart.getItems().isEmpty());
+        verify(orderRepository).saveAndFlush(order);
+    }
+
+    @Test
+    void confirmPurchaseShouldNotChangeOrderOrCartWhenInventoryRejects() {
+        Order order = buildOrder(5L, 10L, OrderStatus.PENDING, "55000.00");
+        order.addItem(buildItem(1L, buildVariant(101L), "Torta", "Mediana", "Chocolate",
+                2, "25000.00"));
+        Cart cart = buildCart(77L, 10L);
+        CartItem cartItem = buildCartItem(buildVariant(101L), 2);
+        cart.addItem(cartItem);
+        LocalDateTime now = LocalDateTime.of(2026, 12, 15, 12, 0);
+        doThrow(new ConflictException("Insufficient ingredient stock for the requested quantities"))
+                .when(inventoryService).deductForOrder(eq(order), any(), eq(now));
+
+        assertThrows(ConflictException.class, () -> orderService.confirmPurchase(order, now));
+
+        assertEquals(OrderStatus.PENDING, order.getStatus());
+        assertEquals(List.of(cartItem), cart.getItems());
+        verify(cartItemRepository, never()).deleteAll(any());
+        verify(orderRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void confirmPurchaseShouldRejectOrderThatIsNotPending() {
+        Order order = buildOrder(5L, 10L, OrderStatus.CONFIRMED, "55000.00");
+
+        assertThrows(ConflictException.class,
+                () -> orderService.confirmPurchase(order, LocalDateTime.of(2026, 12, 15, 12, 0)));
+        verifyNoInteractions(inventoryService);
+    }
+
+    private Cart buildCart(Long id, Long userId) {
+        Cart cart = new Cart();
+        ReflectionTestUtils.setField(cart, "id", id);
+        cart.setUser(buildUser(userId));
+        return cart;
+    }
+
+    private CartItem buildCartItem(ProductVariant variant, Integer quantity) {
+        CartItem item = new CartItem();
+        item.setProductVariant(variant);
+        item.setQuantity(quantity);
+        return item;
     }
 
     private Order buildOrder(Long id, Long userId, OrderStatus status, String total) {

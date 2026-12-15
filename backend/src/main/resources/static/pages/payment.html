@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pago simulado | BlueCake</title>
+    <link rel="stylesheet" href="../css/base.css">
+    <link rel="stylesheet" href="../css/components.css">
+    <link rel="stylesheet" href="../css/store.css">
+</head>
+<body>
+    <header id="store-header"></header>
+    <main class="store-main">
+        <h1>Pago simulado <span id="payment-order-number"></span></h1>
+        <p class="auth-subtitle">Simula el resultado del pago de tu pedido. No se solicitan ni almacenan
+            datos bancarios reales.</p>
+        <noscript>
+            <p class="message message--error">Activa JavaScript para simular el pago.</p>
+        </noscript>
+
+        <section id="access-error" class="card" aria-labelledby="access-error-title" hidden>
+            <h2 id="access-error-title">Acceso restringido</h2>
+            <p class="message message--error">El pago simulado es exclusivo para cuentas de cliente.</p>
+            <div class="cart-actions">
+                <a id="access-admin-link" class="button" href="../admin/index.html">Ir al panel de administración</a>
+                <a id="access-catalog-link" class="button button--secondary" href="../index.html">Ir al catálogo</a>
+            </div>
+        </section>
+
+        <div id="payment-workspace" hidden>
+            <p><a href="orders.html">Volver a mis pedidos</a></p>
+            <p id="payment-status" class="message" role="status" aria-live="polite" hidden></p>
+            <p id="payment-error" class="message message--error" role="alert" aria-live="polite" hidden></p>
+
+            <div id="payment-content" hidden>
+                <div class="cart-layout">
+                    <section class="card" aria-labelledby="payment-summary-title">
+                        <h2 id="payment-summary-title">Resumen del pedido</h2>
+                        <dl id="payment-summary-values" class="cart-summary-list"></dl>
+                    </section>
+                    <section class="card" aria-labelledby="payment-actions-title">
+                        <h2 id="payment-actions-title">Simular pago</h2>
+                        <p id="payment-not-pending" class="message message--warning" hidden>
+                            Este pedido ya no está pendiente; no se pueden registrar nuevos pagos.
+                        </p>
+                        <div id="payment-actions" class="cart-actions">
+                            <button id="approve-payment" class="button" type="button">Simular pago aprobado</button>
+                            <button id="reject-payment" class="button button--secondary" type="button">
+                                Simular pago rechazado
+                            </button>
+                        </div>
+                    </section>
+                </div>
+
+                <section class="card" aria-labelledby="payment-history-title">
+                    <h2 id="payment-history-title">Intentos de pago</h2>
+                    <p id="payment-history-error" class="message message--error" role="alert"
+                       aria-live="polite" hidden></p>
+                    <p id="payments-empty" class="message" role="status" hidden>
+                        Aún no hay intentos de pago para este pedido.
+                    </p>
+                    <div id="payment-table" class="table-scroll" role="region"
+                         aria-labelledby="payment-history-title" tabindex="0" hidden>
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Fecha</th>
+                                    <th scope="col">Estado</th>
+                                    <th scope="col">Monto</th>
+                                    <th scope="col">Reembolso</th>
+                                </tr>
+                            </thead>
+                            <tbody id="payment-rows"></tbody>
+                        </table>
+                    </div>
+                </section>
+            </div>
+        </div>
+    </main>
+    <footer id="store-footer"></footer>
+    <script type="module" src="../js/store/payment.js"></script>
+</body>
+</html>
