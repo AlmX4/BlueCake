@@ -249,6 +249,7 @@ public class InventoryService {
             lockedIngredients.put(ingredientId, ingredient);
         }
 
+        Map<Long, Double> movementQuantities = new HashMap<>();
         for (Long ingredientId : ingredientIds) {
             Ingredient ingredient = lockedIngredients.get(ingredientId);
             BigDecimal required = requiredByIngredient.get(ingredientId)
@@ -257,6 +258,14 @@ public class InventoryService {
                 throw new ConflictException(
                         "Insufficient ingredient stock for the requested quantities");
             }
+
+            double movementQuantity = required.doubleValue();
+            if (!Double.isFinite(movementQuantity)
+                    || BigDecimal.valueOf(movementQuantity).compareTo(required) != 0) {
+                throw new ConflictException(
+                        "Aggregated ingredient quantity cannot be represented as a Double without precision loss");
+            }
+            movementQuantities.put(ingredientId, movementQuantity);
         }
 
         for (Long ingredientId : ingredientIds) {
@@ -283,7 +292,7 @@ public class InventoryService {
                     order,
                     MovementType.OUT,
                     IngredientMovementReason.ORDER_CONFIRMATION,
-                    required.doubleValue(),
+                    movementQuantities.get(ingredientId),
                     "Order confirmation #" + order.getId(),
                     createdAt);
             ingredientMovementRepository.save(movement);

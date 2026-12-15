@@ -511,6 +511,27 @@ class InventoryServiceTest {
     }
 
     @Test
+    void deductForOrderShouldRejectAggregatedQuantityThatLosesPrecisionAsDouble() {
+        Ingredient shared = buildIngredient(1L, "Cacao", UnitOfMeasure.GRAM, 1.0E15 + 1.0);
+        Product product = buildProduct(10L, true);
+        ProductVariant first = buildVariant(1L, true, product,
+                buildDetail(1L, shared, 1.0E15));
+        ProductVariant second = buildVariant(2L, true, product,
+                buildDetail(2L, shared, 0.001));
+        Order order = buildOrder(5L);
+        when(productVariantRepository.findById(1L)).thenReturn(Optional.of(first));
+        when(productVariantRepository.findById(2L)).thenReturn(Optional.of(second));
+        when(ingredientRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(shared));
+
+        // 1000000000000000.000 + 0.001 cannot be represented as a Double without losing 0.001.
+        assertThrows(ConflictException.class, () -> inventoryService.deductForOrder(
+                order, Map.of(1L, 1, 2L, 1), LocalDateTime.of(2026, 12, 15, 12, 0)));
+
+        assertEquals(1.0E15 + 1.0, shared.getStock());
+        verify(ingredientMovementRepository, never()).save(any());
+    }
+
+    @Test
     void deductForOrderShouldRejectNonCommercializableVariant() {
         Ingredient ingredient = buildIngredient(1L, "Harina", UnitOfMeasure.GRAM, 10.0);
         Product product = buildProduct(10L, true);

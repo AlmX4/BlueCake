@@ -8,6 +8,7 @@ const orderIdParam = new URLSearchParams(window.location.search).get("id");
 const workspace = byId("payment-workspace");
 const statusMessage = byId("payment-status");
 const errorMessage = byId("payment-error");
+const historyErrorMessage = byId("payment-history-error");
 const content = byId("payment-content");
 const orderNumber = byId("payment-order-number");
 const summaryValues = byId("payment-summary-values");
@@ -49,6 +50,16 @@ function clearError() {
 function showError(text) {
     errorMessage.textContent = text;
     errorMessage.hidden = false;
+}
+
+function clearHistoryError() {
+    historyErrorMessage.hidden = true;
+    historyErrorMessage.textContent = "";
+}
+
+function showHistoryError(text) {
+    historyErrorMessage.textContent = text;
+    historyErrorMessage.hidden = false;
 }
 
 function errorMessageText(error) {
@@ -133,6 +144,29 @@ async function fetchAndRender() {
     renderOrder();
     renderPayments();
     content.hidden = false;
+    clearHistoryError();
+}
+
+function applyRejectedResult(result) {
+    const rejected = result?.payment;
+    if (!rejected || rejected.status !== "REJECTED") {
+        return;
+    }
+
+    if (result.orderStatus) {
+        order = { ...order, status: result.orderStatus };
+    }
+    payments = [rejected, ...payments.filter((payment) => String(payment.id) !== String(rejected.id))];
+    renderOrder();
+    renderPayments();
+}
+
+function rejectionMessage(result) {
+    const reference = result?.payment?.id ? ` (intento #${result.payment.id})` : "";
+    if (order?.status === "PENDING") {
+        return `Pago rechazado${reference}. El pedido sigue pendiente; puedes intentarlo nuevamente.`;
+    }
+    return `Pago rechazado${reference}. El estado actual del pedido es ${statusLabel(order?.status)}.`;
 }
 
 async function simulate(approved) {
@@ -142,6 +176,7 @@ async function simulate(approved) {
 
     busy = true;
     clearError();
+    clearHistoryError();
     clearStatus();
     updateActions();
     try {
@@ -156,9 +191,20 @@ async function simulate(approved) {
                 `${appPath("/pages/order-detail.html")}?${new URLSearchParams({ id: orderId })}`);
             return;
         }
+        if (result?.payment?.status !== "REJECTED") {
+            showError("La respuesta del pago no es válida. Recarga la página para ver el estado actual.");
+            return;
+        }
 
-        await fetchAndRender();
-        showStatus("Pago rechazado. El pedido sigue pendiente; puedes intentarlo nuevamente.", "warning");
+        // Keep the 201 REJECTED attempt visible even if the later history refresh fails.
+        applyRejectedResult(result);
+        showStatus(rejectionMessage(result), "warning");
+        try {
+            await fetchAndRender();
+            showStatus(rejectionMessage(result), "warning");
+        } catch {
+            showHistoryError("El intento de pago quedó registrado como rechazado, pero no se pudo actualizar el historial. Recarga la página para ver los datos actualizados.");
+        }
     } catch (error) {
         const text = errorMessageText(error);
         try {
