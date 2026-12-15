@@ -97,4 +97,19 @@ public class CartController {
     public CartResponseDTO deleteItem(@PathVariable @Positive Long id) {
         return cartService.deleteItem(id);
     }
+
+    @DeleteMapping("/cart/items")
+    @Operation(summary = "Clear all items from the authenticated client's cart")
+    @ApiResponse(responseCode = "200", description = "Cart cleared")
+    @ApiResponse(responseCode = "401", description = "Authentication required",
+            content = @Content(schema = @Schema(implementation = ErrorResponseDTO.class)))
+    @ApiResponse(responseCode = "403", description = "CLIENT role required",
+            content = @Content(schema = @Schema(implementation = ErrorResponseDTO.class)))
+    @ApiResponse(responseCode = "404", description = "Cart not found",
+            content = @Content(schema = @Schema(implementation = ErrorResponseDTO.class)))
+    @ApiResponse(responseCode = "409", description = "Cart is locked by a pending order",
+            content = @Content(schema = @Schema(implementation = ErrorResponseDTO.class)))
+    public CartResponseDTO clearCart() {
+        return cartService.clearCart();
+    }
 }
