@@ -4,6 +4,7 @@ import com.bluecake.dto.inventory.IngredientMovementRequestDTO;
 import com.bluecake.dto.inventory.IngredientMovementResponseDTO;
 import com.bluecake.entity.Ingredient;
 import com.bluecake.entity.IngredientMovement;
+import com.bluecake.entity.Order;
 import com.bluecake.entity.Product;
 import com.bluecake.entity.ProductVariant;
 import com.bluecake.entity.RecipeDetail;
@@ -25,6 +26,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
@@ -51,6 +53,9 @@ class InventoryServiceTest {
 
     @Mock
     private ProductVariantRepository productVariantRepository;
+
+    @Mock
+    private jakarta.persistence.EntityManager entityManager;
 
     @InjectMocks
     private InventoryService inventoryService;
@@ -455,6 +460,75 @@ class InventoryServiceTest {
 
         assertThrows(ConflictException.class,
                 () -> inventoryService.validateAvailability(Map.of(1L, 1)));
+    }
+
+    @Test
+    void deductForOrderShouldAggregateSharedIngredientAndCreateOrderMovement() {
+        Ingredient shared = buildIngredient(1L, "Cacao", UnitOfMeasure.GRAM, 10.0);
+        Product product = buildProduct(10L, true);
+        ProductVariant first = buildVariant(1L, true, product, buildDetail(1L, shared, 2.0));
+        ProductVariant second = buildVariant(2L, true, product, buildDetail(2L, shared, 3.0));
+        Order order = buildOrder(5L);
+        LocalDateTime now = LocalDateTime.of(2026, 12, 15, 12, 0);
+        when(productVariantRepository.findById(1L)).thenReturn(Optional.of(first));
+        when(productVariantRepository.findById(2L)).thenReturn(Optional.of(second));
+        when(ingredientRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(shared));
+
+        // 2 x 2 + 1 x 3 = 7 units of the shared ingredient.
+        inventoryService.deductForOrder(order, Map.of(1L, 2, 2L, 1), now);
+
+        assertEquals(3.0, shared.getStock());
+        ArgumentCaptor<IngredientMovement> captor = ArgumentCaptor.forClass(IngredientMovement.class);
+        verify(ingredientMovementRepository).save(captor.capture());
+        IngredientMovement movement = captor.getValue();
+        assertEquals(shared, movement.getIngredient());
+        assertEquals(order, movement.getOrder());
+        assertEquals(MovementType.OUT, movement.getType());
+        assertEquals(IngredientMovementReason.ORDER_CONFIRMATION, movement.getReason());
+        assertEquals(7.0, movement.getQuantity());
+        assertEquals("Order confirmation #5", movement.getDescription());
+        assertEquals(now, movement.getCreatedAt());
+        verify(ingredientRepository, never()).save(any());
+    }
+
+    @Test
+    void deductForOrderShouldRejectInsufficientStockWithoutChanges() {
+        Ingredient shared = buildIngredient(1L, "Cacao", UnitOfMeasure.GRAM, 6.0);
+        Product product = buildProduct(10L, true);
+        ProductVariant first = buildVariant(1L, true, product, buildDetail(1L, shared, 2.0));
+        ProductVariant second = buildVariant(2L, true, product, buildDetail(2L, shared, 3.0));
+        Order order = buildOrder(5L);
+        LocalDateTime now = LocalDateTime.of(2026, 12, 15, 12, 0);
+        when(productVariantRepository.findById(1L)).thenReturn(Optional.of(first));
+        when(productVariantRepository.findById(2L)).thenReturn(Optional.of(second));
+        when(ingredientRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(shared));
+
+        assertThrows(ConflictException.class, () -> inventoryService.deductForOrder(
+                order, Map.of(1L, 2, 2L, 1), now));
+
+        assertEquals(6.0, shared.getStock());
+        verify(ingredientMovementRepository, never()).save(any());
+    }
+
+    @Test
+    void deductForOrderShouldRejectNonCommercializableVariant() {
+        Ingredient ingredient = buildIngredient(1L, "Harina", UnitOfMeasure.GRAM, 10.0);
+        Product product = buildProduct(10L, true);
+        ProductVariant variant = buildVariant(1L, false, product, buildDetail(1L, ingredient, 2.0));
+        Order order = buildOrder(5L);
+        when(productVariantRepository.findById(1L)).thenReturn(Optional.of(variant));
+
+        assertThrows(ConflictException.class, () -> inventoryService.deductForOrder(
+                order, Map.of(1L, 1), LocalDateTime.of(2026, 12, 15, 12, 0)));
+
+        assertEquals(10.0, ingredient.getStock());
+        verify(ingredientMovementRepository, never()).save(any());
+    }
+
+    private Order buildOrder(Long id) {
+        Order order = new Order();
+        ReflectionTestUtils.setField(order, "id", id);
+        return order;
     }
 
     private IngredientMovementRequestDTO request(Long ingredientId, MovementType type,

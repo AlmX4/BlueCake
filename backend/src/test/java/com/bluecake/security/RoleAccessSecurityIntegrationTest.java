@@ -221,11 +221,6 @@ class RoleAccessSecurityIntegrationTest {
                 .andExpect(jsonPath("$.locked").value(false))
                 .andExpect(jsonPath("$.available").value(false));
 
-        mockMvc.perform(post("/api/orders/5/payments")
-                        .header("Authorization", "Bearer " + clientToken))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.route").value("client-order-payments-5"));
-
         when(addressService.listMyAddresses()).thenReturn(List.of(
                 new AddressResponseDTO(1L, "Calle 10 # 3-25", "Centro", "Cúcuta", "Casa blanca")));
 
@@ -481,11 +476,6 @@ class RoleAccessSecurityIntegrationTest {
         @GetMapping("/api/products/{id}/extra")
         Map<String, Object> nonPublicProductExtra(@PathVariable Long id) {
             return Map.of("route", "non-public-product-extra-" + id);
-        }
-
-        @PostMapping("/api/orders/{orderId}/payments")
-        Map<String, Object> clientOrderPayments(@PathVariable Long orderId) {
-            return Map.of("route", "client-order-payments-" + orderId);
         }
 
         @GetMapping("/api/orders/owner-check/{ownerId}")

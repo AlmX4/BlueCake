@@ -189,6 +189,7 @@ function showCreatedOrder(order) {
     byId("checkout-estimate-hint").hidden = true;
     renderSummary(order.items, parseMoney(order.subtotal), parseMoney(order.deliveryFee), parseMoney(order.total));
     byId("created-order-message").textContent = `Pedido #${order.id} en estado pendiente. Total: ${formatCop(parseMoney(order.total))}.`;
+    byId("created-order-payment-link").href = `${appPath("/pages/payment.html")}?${new URLSearchParams({ id: order.id })}`;
     byId("checkout-created").hidden = false;
     byId("checkout-created-title").focus();
     clearFeedback();

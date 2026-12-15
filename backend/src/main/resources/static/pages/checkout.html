@@ -28,7 +28,10 @@
             <section id="checkout-created" class="card cart-banner" aria-labelledby="checkout-created-title" hidden>
                 <h2 id="checkout-created-title" tabindex="-1">Pedido creado</h2>
                 <p id="created-order-message" class="message message--success"></p>
-                <a id="created-order-cart-link" class="button button--secondary" href="cart.html">Volver al carrito</a>
+                <div class="cart-actions">
+                    <a id="created-order-payment-link" class="button" href="payment.html">Pagar pedido</a>
+                    <a id="created-order-cart-link" class="button button--secondary" href="cart.html">Volver al carrito</a>
+                </div>
             </section>
             <section id="checkout-locked-banner" class="card cart-banner cart-banner--warning" aria-labelledby="checkout-locked-title" hidden>
                 <h2 id="checkout-locked-title">Tienes un pedido pendiente</h2>

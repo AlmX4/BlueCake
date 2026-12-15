@@ -144,6 +144,58 @@ public class OrderService {
         return toResponse(order);
     }
 
+    /**
+     * Confirms a pending order after an approved payment: validates the 48-hour delivery
+     * window, deducts the current recipe consumption atomically, empties the client's cart
+     * and marks the order as CONFIRMED. It must run inside the payment transaction.
+     */
+    @Transactional
+    public void confirmPurchase(Order order, LocalDateTime now) {
+        if (order == null || now == null) {
+            throw new BadRequestException("Order and confirmation date are required");
+        }
+        if (order.getStatus() != OrderStatus.PENDING) {
+            throw new ConflictException("Order is not pending");
+        }
+
+        addressService.validateDeliveryDateForConfirmation(order.getDeliveryDate(), now);
+
+        List<OrderItem> orderItems = order.getItems();
+        if (orderItems.isEmpty()) {
+            throw new ConflictException("Order has no items");
+        }
+
+        Map<Long, Integer> quantities = new LinkedHashMap<>();
+        for (OrderItem item : orderItems) {
+            ProductVariant variant = item.getProductVariant();
+            if (variant == null || variant.getId() == null || item.getQuantity() == null
+                    || item.getQuantity() <= 0) {
+                throw new ConflictException("Order item is not valid");
+            }
+            quantities.merge(variant.getId(), item.getQuantity(), Integer::sum);
+        }
+
+        inventoryService.deductForOrder(order, quantities, now);
+        clearCartForConfirmation(order.getUser().getId());
+
+        order.setStatus(OrderStatus.CONFIRMED);
+        order.setConfirmedAt(now);
+        orderRepository.saveAndFlush(order);
+    }
+
+    private void clearCartForConfirmation(Long userId) {
+        cartRepository.findByUserIdForUpdate(userId).ifPresent(cart -> {
+            List<CartItem> items = cartItemRepository.findByCartIdOrderByIdAsc(cart.getId());
+            if (!items.isEmpty()) {
+                for (CartItem item : items) {
+                    cart.removeItem(item);
+                }
+                cartItemRepository.deleteAll(items);
+                cartItemRepository.flush();
+            }
+        });
+    }
+
     private OrderSummaryResponseDTO toSummary(Order order) {
         return new OrderSummaryResponseDTO(order.getId(), order.getUser().getId(), order.getStatus(),
                 order.getTotal(), order.getCreatedAt(), order.getDeliveryDate());

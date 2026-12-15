@@ -83,6 +83,10 @@ function renderOrder(order) {
         rows.append(row);
     }
 
+    const paymentLink = byId("order-payment-link");
+    paymentLink.href = `${appPath("/pages/payment.html")}?${new URLSearchParams({ id: order.id })}`;
+    paymentLink.hidden = order.status !== "PENDING";
+
     content.hidden = false;
 }
 

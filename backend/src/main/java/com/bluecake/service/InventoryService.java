@@ -4,6 +4,7 @@ import com.bluecake.dto.inventory.IngredientMovementRequestDTO;
 import com.bluecake.dto.inventory.IngredientMovementResponseDTO;
 import com.bluecake.entity.Ingredient;
 import com.bluecake.entity.IngredientMovement;
+import com.bluecake.entity.Order;
 import com.bluecake.entity.ProductVariant;
 import com.bluecake.entity.RecipeDetail;
 import com.bluecake.enums.IngredientMovementReason;
@@ -15,6 +16,8 @@ import com.bluecake.exception.ResourceNotFoundException;
 import com.bluecake.repository.IngredientMovementRepository;
 import com.bluecake.repository.IngredientRepository;
 import com.bluecake.repository.ProductVariantRepository;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -22,6 +25,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -42,14 +46,17 @@ public class InventoryService {
     private final IngredientRepository ingredientRepository;
     private final IngredientMovementRepository ingredientMovementRepository;
     private final ProductVariantRepository productVariantRepository;
+    private final EntityManager entityManager;
 
     public InventoryService(
             IngredientRepository ingredientRepository,
             IngredientMovementRepository ingredientMovementRepository,
-            ProductVariantRepository productVariantRepository) {
+            ProductVariantRepository productVariantRepository,
+            EntityManager entityManager) {
         this.ingredientRepository = ingredientRepository;
         this.ingredientMovementRepository = ingredientMovementRepository;
         this.productVariantRepository = productVariantRepository;
+        this.entityManager = entityManager;
     }
 
     /**
@@ -189,6 +196,100 @@ public class InventoryService {
         }
     }
 
+    /**
+     * Deducts the aggregated ingredient consumption for an order and records one
+     * ORDER_CONFIRMATION movement per ingredient. Ingredient rows are locked in ascending
+     * id order before the final stock check so concurrent confirmations cannot oversell.
+     */
+    @Transactional
+    public void deductForOrder(Order order, Map<Long, Integer> requestedQuantities,
+                               LocalDateTime createdAt) {
+        if (order == null || order.getId() == null || requestedQuantities == null
+                || requestedQuantities.isEmpty() || createdAt == null) {
+            throw new BadRequestException("Order, quantities and date are required");
+        }
+
+        Map<Long, BigDecimal> requiredByIngredient = new HashMap<>();
+        for (Map.Entry<Long, Integer> entry : requestedQuantities.entrySet()) {
+            Long variantId = entry.getKey();
+            Integer quantity = entry.getValue();
+            if (variantId == null || variantId <= 0 || quantity == null || quantity <= 0) {
+                throw new BadRequestException("Variant id and positive quantity are required");
+            }
+
+            ProductVariant variant = productVariantRepository.findById(variantId)
+                    .orElseThrow(() -> new ResourceNotFoundException("Variant not found"));
+            List<RecipeDetail> details = variant.getRecipeDetails();
+            if (!isVariantValid(variant, details)) {
+                throw new ConflictException("Variant is not available: " + variantId);
+            }
+
+            for (RecipeDetail detail : details) {
+                Ingredient ingredient = detail.getIngredient();
+                BigDecimal required = normalize(detail.getQuantity())
+                        .multiply(BigDecimal.valueOf(quantity.longValue()))
+                        .setScale(QUANTITY_SCALE, ROUNDING_MODE);
+                requiredByIngredient.merge(ingredient.getId(), required, BigDecimal::add);
+            }
+        }
+
+        List<Long> ingredientIds = new ArrayList<>(requiredByIngredient.keySet());
+        ingredientIds.sort(Long::compareTo);
+        Map<Long, Ingredient> lockedIngredients = new HashMap<>();
+        for (Long ingredientId : ingredientIds) {
+            Ingredient ingredient = ingredientRepository.findByIdForUpdate(ingredientId)
+                    .orElseThrow(() -> new ResourceNotFoundException("Ingredient not found"));
+            // The variant EntityGraph may have loaded the ingredient before the lock. A locking
+            // refresh bypasses the transaction's older repeatable-read snapshot and reloads the
+            // current committed stock while the row lock is held.
+            entityManager.refresh(ingredient, LockModeType.PESSIMISTIC_WRITE);
+            if (!Boolean.TRUE.equals(ingredient.getActive()) || !hasValidStock(ingredient)) {
+                throw new ConflictException("Ingredient is not available: " + ingredientId);
+            }
+            lockedIngredients.put(ingredientId, ingredient);
+        }
+
+        for (Long ingredientId : ingredientIds) {
+            Ingredient ingredient = lockedIngredients.get(ingredientId);
+            BigDecimal required = requiredByIngredient.get(ingredientId)
+                    .setScale(QUANTITY_SCALE, ROUNDING_MODE);
+            if (required.compareTo(normalizeStock(ingredient.getStock())) > 0) {
+                throw new ConflictException(
+                        "Insufficient ingredient stock for the requested quantities");
+            }
+        }
+
+        for (Long ingredientId : ingredientIds) {
+            Ingredient ingredient = lockedIngredients.get(ingredientId);
+            BigDecimal required = requiredByIngredient.get(ingredientId)
+                    .setScale(QUANTITY_SCALE, ROUNDING_MODE);
+            BigDecimal newStock = normalizeStock(ingredient.getStock())
+                    .subtract(required)
+                    .setScale(QUANTITY_SCALE, ROUNDING_MODE);
+            if (newStock.signum() < 0) {
+                throw new ConflictException("Ingredient stock cannot become negative");
+            }
+
+            double newStockValue = newStock.doubleValue();
+            if (!Double.isFinite(newStockValue)
+                    || BigDecimal.valueOf(newStockValue).compareTo(newStock) != 0) {
+                throw new ConflictException(
+                        "Resulting stock cannot be represented as a Double without precision loss");
+            }
+            ingredient.setStock(newStockValue);
+
+            IngredientMovement movement = new IngredientMovement(
+                    ingredient,
+                    order,
+                    MovementType.OUT,
+                    IngredientMovementReason.ORDER_CONFIRMATION,
+                    required.doubleValue(),
+                    "Order confirmation #" + order.getId(),
+                    createdAt);
+            ingredientMovementRepository.save(movement);
+        }
+    }
+
     private int availableQuantity(ProductVariant variant) {
         List<RecipeDetail> details = variant.getRecipeDetails();
         if (!isCommercializable(variant, details)) {
@@ -210,11 +311,15 @@ public class InventoryService {
     }
 
     private boolean isCommercializable(ProductVariant variant, List<RecipeDetail> details) {
+        return isVariantValid(variant, details)
+                && details.stream().map(RecipeDetail::getIngredient).allMatch(this::hasValidStock);
+    }
+
+    private boolean isVariantValid(ProductVariant variant, List<RecipeDetail> details) {
         return Boolean.TRUE.equals(variant.getActive())
                 && variant.getProduct() != null
                 && Boolean.TRUE.equals(variant.getProduct().getActive())
-                && hasValidRecipe(details)
-                && details.stream().map(RecipeDetail::getIngredient).allMatch(this::hasValidStock);
+                && hasValidRecipe(details);
     }
 
     private boolean hasValidRecipe(List<RecipeDetail> details) {
