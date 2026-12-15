@@ -3,6 +3,7 @@ package com.bluecake.service;
 import com.bluecake.dto.order.CreateOrderRequestDTO;
 import com.bluecake.dto.order.OrderItemResponseDTO;
 import com.bluecake.dto.order.OrderResponseDTO;
+import com.bluecake.dto.order.OrderSummaryResponseDTO;
 import com.bluecake.entity.Address;
 import com.bluecake.entity.Cart;
 import com.bluecake.entity.CartItem;
@@ -21,8 +22,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -102,6 +105,36 @@ public class OrderService {
         return toResponse(orderRepository.saveAndFlush(order));
     }
 
+    @Transactional(readOnly = true)
+    public List<OrderSummaryResponseDTO> findAdminOrders(OrderStatus status, LocalDate startDate, LocalDate endDate) {
+        validateFilterDate(startDate);
+        validateFilterDate(endDate);
+        if (startDate != null && endDate != null && startDate.isAfter(endDate)) {
+            throw new BadRequestException("Start date must be on or before end date");
+        }
+
+        // orders.created_at is stored in Bogotá local time with second precision.
+        LocalDateTime fromDate = startDate == null ? null : startDate.atStartOfDay();
+        LocalDateTime throughDate = endDate == null ? null : endDate.atTime(23, 59, 59);
+        return orderRepository.findForAdministration(status, fromDate, throughDate).stream()
+                .map(order -> new OrderSummaryResponseDTO(order.getId(), order.getUser().getId(), order.getStatus(),
+                        order.getTotal(), order.getCreatedAt(), order.getDeliveryDate()))
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public OrderResponseDTO getAdminOrder(Long id) {
+        return orderRepository.findById(id)
+                .map(this::toResponse)
+                .orElseThrow(() -> new ResourceNotFoundException("Order not found"));
+    }
+
+    private void validateFilterDate(LocalDate date) {
+        if (date != null && (date.getYear() < 1000 || date.getYear() > 9999)) {
+            throw new BadRequestException("Filter date exceeds the supported range");
+        }
+    }
+
     private OrderItem snapshotItem(CartItem cartItem) {
         ProductVariant variant = cartItem.getProductVariant();
         OrderItem item = new OrderItem();
@@ -120,6 +153,7 @@ public class OrderService {
 
     private OrderResponseDTO toResponse(Order order) {
         List<OrderItemResponseDTO> items = order.getItems().stream()
+                .sorted(Comparator.comparing(OrderItem::getId))
                 .map(item -> new OrderItemResponseDTO(
                         item.getId(), item.getProductVariant().getId(), item.getProductName(),
                         item.getSize(), item.getFlavor(), item.getQuantity(), item.getUnitPrice(), itemSubtotal(item)))
