@@ -21,7 +21,7 @@ const [workspace, statusBanner, errorBanner, form, submitButton, retryButton, it
     "checkout-workspace", "checkout-status", "checkout-error", "checkout-form", "checkout-submit", "retry-checkout", "checkout-items-list"
 ].map(byId);
 const { addressId: addressSelect, deliveryDate: deliveryInput } = form.elements;
-let addresses = [], canSubmit = false, submitReady = false, busy = false, redirecting = false, loadedOnce = false;
+let addresses = [], canConfigure = false, busy = false, redirecting = false, loadedOnce = false;
 
 function minBogotaDateTime() {
     const targetMs = Math.ceil(Date.now() / 60000) * 60000 + MIN_LEAD_MS;
@@ -31,8 +31,9 @@ function minBogotaDateTime() {
 
 function syncDeliveryMin() {
     const minValue = minBogotaDateTime();
+    const formatted = formatDate(`${minValue}:00`);
     deliveryInput.min = minValue;
-    byId("delivery-date-hint").textContent = `Mínimo permitido (hora Colombia): ${formatDate(`${minValue}:00`)}.`;
+    byId("delivery-date-hint").textContent = `Mínimo permitido (hora Colombia): ${formatted}${formatted.endsWith(".") ? "" : "."}`;
     return minValue;
 }
 
@@ -48,14 +49,13 @@ function showBanner(banner, text, type = "") {
     banner.hidden = false;
 }
 
-function setBusy(value, submitText = "Crear pedido") {
+function setBusy(value) {
     busy = value;
     workspace.setAttribute("aria-busy", String(value));
-    const disabled = value || !canSubmit;
+    const disabled = value || !canConfigure;
     addressSelect.disabled = disabled;
     deliveryInput.disabled = disabled;
-    submitButton.disabled = disabled || !submitReady;
-    submitButton.textContent = value ? submitText : "Crear pedido";
+    submitButton.disabled = true;
     retryButton.disabled = value;
 }
 
@@ -96,7 +96,7 @@ function applyCheckoutState(cart, addressList) {
     const locked = cart?.locked === true;
     const available = cart?.available === true;
     const hasAddresses = addresses.length > 0;
-    canSubmit = hasItems && !locked && available && hasAddresses;
+    canConfigure = hasItems && !locked && available && hasAddresses;
 
     for (const [id, hidden] of [
         ["checkout-retry-panel", true], ["checkout-empty", hasItems], ["checkout-content", !hasItems],
@@ -112,27 +112,38 @@ function applyCheckoutState(cart, addressList) {
     else itemsList.replaceChildren();
 }
 
-function handleUnauthorized() {
-    redirecting = true;
-    showBanner(errorBanner, "Tu sesión no es válida o ha expirado. Redirigiendo al inicio de sesión...", "error");
+function validateDeliveryDate() {
+    const rawDate = deliveryInput.value.trim();
+    const minDate = syncDeliveryMin();
+    if (!rawDate) { clearFeedback(); return; }
+    const message = (!DATETIME_RE.test(rawDate) || formatDate(`${rawDate}:00`) === "—")
+        ? "Ingresa una fecha y hora de entrega válidas."
+        : rawDate < minDate
+            ? "La fecha de entrega debe tener al menos 48 horas de anticipación (hora Colombia)." : null;
+    if (message) {
+        showBanner(errorBanner, message, "error");
+        deliveryInput.setAttribute("aria-invalid", "true");
+    } else {
+        clearFeedback();
+    }
 }
 
-async function loadCheckout(conflictMessage = null) {
-    if (!conflictMessage && (busy || redirecting)) return;
-    if (!conflictMessage) {
-        if (!loadedOnce) byId("checkout-retry-panel").hidden = true;
-        showBanner(statusBanner, "Cargando datos de entrega...");
-        setBusy(true);
-    }
+async function loadCheckout() {
+    if (busy || redirecting) return;
+    if (!loadedOnce) byId("checkout-retry-panel").hidden = true;
+    showBanner(statusBanner, "Cargando datos de entrega...");
+    setBusy(true);
     try {
         const [cart, addressList] = await Promise.all([request("/cart", AUTH), request("/addresses", AUTH)]);
         applyCheckoutState(cart, addressList);
-        if (conflictMessage) showBanner(errorBanner, conflictMessage, "warning");
-        else clearFeedback();
+        clearFeedback();
     } catch (error) {
         const status = error instanceof ApiError ? error.status : null;
-        if (status === 401) { handleUnauthorized(); return; }
-        if (conflictMessage) { showBanner(errorBanner, `${conflictMessage} No se pudo actualizar la información automáticamente.`, "warning"); return; }
+        if (status === 401) {
+            redirecting = true;
+            showBanner(errorBanner, "Tu sesión no es válida o ha expirado. Redirigiendo al inicio de sesión...", "error");
+            return;
+        }
         if (!loadedOnce) {
             ["checkout-content", "checkout-empty", "checkout-locked-banner", "checkout-availability-banner"].forEach((id) => { byId(id).hidden = true; });
             byId("checkout-retry-panel").hidden = false;
@@ -142,47 +153,7 @@ async function loadCheckout(conflictMessage = null) {
             404: "No se encontraron los datos necesarios para cargar el checkout.", 409: "Ocurrió un conflicto al consultar tu carrito. Intenta nuevamente."
         };
         showBanner(errorBanner, messages[status] ?? "No se pudo cargar el checkout. Inténtalo más tarde.", "error");
-    } finally { if (!conflictMessage && !redirecting) setBusy(false); }
-}
-
-async function handleSubmit(event) {
-    event.preventDefault();
-    if (busy || redirecting || submitButton.disabled || !canSubmit) return;
-    clearFeedback();
-    const fail = (field, msg) => { showBanner(errorBanner, msg, "error"); field.setAttribute("aria-invalid", "true"); field.focus(); };
-
-    const selectedId = addressSelect.value.trim();
-    if (!selectedId || !isPositiveLongId(selectedId) || !addresses.some((a) => String(a.id) === selectedId)) return fail(addressSelect, "Selecciona una dirección de entrega.");
-
-    const rawDate = deliveryInput.value.trim();
-    const minDate = syncDeliveryMin();
-    const dateError = !rawDate ? "Selecciona la fecha y hora de entrega."
-        : (!DATETIME_RE.test(rawDate) || formatDate(`${rawDate}:00`) === "—") ? "Ingresa una fecha y hora de entrega válidas."
-            : rawDate < minDate ? "La fecha de entrega debe tener al menos 48 horas de anticipación (hora Colombia)." : null;
-    if (dateError) return fail(deliveryInput, dateError);
-
-    showBanner(statusBanner, "Creando tu pedido...");
-    setBusy(true, "Creando pedido...");
-    try {
-        const order = await request("/orders", { ...AUTH, method: "POST", body: { addressId: Number(selectedId), deliveryDate: `${rawDate}:00` } });
-        if (!isPositiveLongId(order?.id)) { showBanner(errorBanner, "El pedido se registró, pero no se pudo abrir la página de pago. Revisa tus pedidos.", "warning"); return; }
-        redirecting = true;
-        window.location.assign(appPath(`/pages/payment.html?id=${encodeURIComponent(String(order.id))}`));
-    } catch (error) {
-        const status = error instanceof ApiError ? error.status : null;
-        if (status === 401) { handleUnauthorized(); return; }
-        if (status === 409) { await loadCheckout(error.message); return; }
-        if (status === 400) syncDeliveryMin();
-        const notFound = error.message && error.message !== "No se encontró el recurso solicitado."
-            ? error.message : "No se encontró la dirección seleccionada o el servicio de pedidos no está disponible.";
-        const messages = {
-            0: error.message, 400: error.message, 403: "No tienes permiso para crear este pedido o usar la dirección seleccionada.",
-            404: notFound, 405: "El servicio de creación de pedidos no está disponible en este momento."
-        };
-        showBanner(errorBanner, messages[status] ?? "No se pudo crear el pedido. Inténtalo más tarde.", "error");
-    } finally {
-        if (!redirecting) setBusy(false);
-    }
+    } finally { if (!redirecting) setBusy(false); }
 }
 
 renderStoreHeader(byId("store-header"));
@@ -199,9 +170,9 @@ if (!requireRole("CLIENT")) {
     ["retry-catalog-link", "empty-catalog-link"].forEach((id) => { byId(id).href = appPath("/"); });
     ["availability-cart-link", "back-to-cart-link"].forEach((id) => { byId(id).href = appPath("/pages/cart.html"); });
     ["no-addresses-link", "manage-addresses-link"].forEach((id) => { byId(id).href = appPath("/pages/addresses.html"); });
-    ["input", "change"].forEach((ev) => form.addEventListener(ev, (e) => { if (e.target instanceof HTMLElement) e.target.removeAttribute("aria-invalid"); }));
-    form.addEventListener("submit", handleSubmit);
-    submitReady = true;
+    ["input", "change"].forEach((ev) => deliveryInput.addEventListener(ev, validateDeliveryDate));
+    // Issue #26 will enable POST /api/orders here and redirect to payment.html only once payment.html is integrated.
+    form.addEventListener("submit", (event) => { event.preventDefault(); });
     retryButton.addEventListener("click", () => void loadCheckout());
     void loadCheckout();
 }
