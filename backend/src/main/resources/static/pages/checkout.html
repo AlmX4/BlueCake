@@ -25,6 +25,11 @@
         <div id="checkout-workspace" hidden>
             <p id="checkout-status" class="message" role="status" aria-live="polite" hidden></p>
             <p id="checkout-error" class="message" role="alert" aria-live="polite" hidden></p>
+            <section id="checkout-created" class="card cart-banner" aria-labelledby="checkout-created-title" hidden>
+                <h2 id="checkout-created-title" tabindex="-1">Pedido creado</h2>
+                <p id="created-order-message" class="message message--success"></p>
+                <a id="created-order-cart-link" class="button button--secondary" href="cart.html">Volver al carrito</a>
+            </section>
             <section id="checkout-locked-banner" class="card cart-banner cart-banner--warning" aria-labelledby="checkout-locked-title" hidden>
                 <h2 id="checkout-locked-title">Tienes un pedido pendiente</h2>
                 <p id="checkout-locked-message" class="message message--warning"></p>
@@ -48,7 +53,7 @@
                 <a id="empty-catalog-link" class="button" href="../index.html">Explorar catálogo</a>
             </section>
             <div id="checkout-content" class="cart-layout" hidden>
-                <section class="card checkout-card" aria-labelledby="delivery-heading">
+                <section id="checkout-delivery-card" class="card checkout-card" aria-labelledby="delivery-heading">
                     <h2 id="delivery-heading">Datos de entrega</h2>
                     <dl class="profile-meta checkout-policy">
                         <div><dt class="profile-meta__label">Modalidad</dt><dd class="profile-meta__value">Solo domicilio en Cúcuta (sin recogida en tienda)</dd></div>
@@ -70,7 +75,6 @@
                             <input id="deliveryDate" name="deliveryDate" type="datetime-local" required>
                             <p id="delivery-date-hint" class="form-hint"></p>
                         </div>
-                        <p id="checkout-pending-notice" class="message message--warning">La creación de pedidos se habilitará cuando se integre el registro de pedidos (Issue #26). Por ahora puedes consultar el resumen y verificar tu dirección y fecha de entrega.</p>
                         <div class="cart-actions">
                             <button id="checkout-submit" class="button" type="submit" disabled>Crear pedido</button>
                             <a id="back-to-cart-link" class="button button--secondary" href="cart.html">Volver al carrito</a>
@@ -85,7 +89,7 @@
                         <div class="cart-summary-row"><dt>Domicilio fijo (Cúcuta)</dt><dd id="summary-delivery">$ 5.000</dd></div>
                         <div class="cart-summary-row cart-summary-row--total"><dt>Total estimado</dt><dd id="summary-total">$ 5.000</dd></div>
                     </dl>
-                    <p class="form-hint">Los valores son estimados. El servidor calcula los montos definitivos al crear el pedido.</p>
+                    <p id="checkout-estimate-hint" class="form-hint">Los valores son estimados. El servidor calcula los montos definitivos al crear el pedido.</p>
                 </aside>
             </div>
         </div>

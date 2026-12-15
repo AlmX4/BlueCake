@@ -22,6 +22,7 @@ const [workspace, statusBanner, errorBanner, form, submitButton, retryButton, it
 ].map(byId);
 const { addressId: addressSelect, deliveryDate: deliveryInput } = form.elements;
 let addresses = [], canConfigure = false, busy = false, redirecting = false, loadedOnce = false;
+let orderCreated = false;
 
 function minBogotaDateTime() {
     const targetMs = Math.ceil(Date.now() / 60000) * 60000 + MIN_LEAD_MS;
@@ -55,11 +56,11 @@ function setBusy(value) {
     const disabled = value || !canConfigure;
     addressSelect.disabled = disabled;
     deliveryInput.disabled = disabled;
-    submitButton.disabled = true;
+    submitButton.disabled = disabled || orderCreated;
     retryButton.disabled = value;
 }
 
-function renderSummary(cart, items) {
+function renderSummary(items, subtotal, deliveryFee, total) {
     itemsList.replaceChildren(...items.map((item) => {
         const presentation = [item.size, item.flavor].filter(Boolean).join(" · ") || "Presentación estándar";
         const units = `${item.quantity} ${Number(item.quantity) === 1 ? "unidad" : "unidades"}`;
@@ -69,10 +70,9 @@ function renderSummary(cart, items) {
                 el("p", { className: "checkout-item__meta", textContent: `${presentation} · ${units}` })),
             el("span", { className: "checkout-item__price", textContent: formatCop(parseMoney(item.subtotal)) }));
     }));
-    const subtotal = parseMoney(cart.subtotal);
     byId("summary-subtotal").textContent = formatCop(subtotal);
-    byId("summary-delivery").textContent = formatCop(DELIVERY_FEE);
-    byId("summary-total").textContent = formatCop(Number.isFinite(subtotal) ? subtotal + DELIVERY_FEE : Number.NaN);
+    byId("summary-delivery").textContent = formatCop(deliveryFee);
+    byId("summary-total").textContent = formatCop(total);
 }
 
 function renderAddresses() {
@@ -108,18 +108,28 @@ function applyCheckoutState(cart, addressList) {
     byId("checkout-locked-message").textContent = locked
         ? `No puedes crear un nuevo pedido porque ya tienes ${orderRef}. Resuélvelo antes de continuar.` : "";
 
-    if (hasItems) { renderSummary(cart, items); renderAddresses(); syncDeliveryMin(); }
-    else itemsList.replaceChildren();
+    if (hasItems) {
+        const subtotal = parseMoney(cart.subtotal);
+        renderSummary(items, subtotal, DELIVERY_FEE, subtotal + DELIVERY_FEE);
+        renderAddresses();
+        syncDeliveryMin();
+    } else {
+        itemsList.replaceChildren();
+    }
+}
+
+function getDeliveryDateError(rawDate) {
+    const minDate = syncDeliveryMin();
+    if (!DATETIME_RE.test(rawDate) || formatDate(`${rawDate}:00`) === "—") {
+        return "Ingresa una fecha y hora de entrega válidas.";
+    }
+    return rawDate < minDate ? "La fecha de entrega debe tener al menos 48 horas de anticipación (hora Colombia)." : null;
 }
 
 function validateDeliveryDate() {
     const rawDate = deliveryInput.value.trim();
-    const minDate = syncDeliveryMin();
     if (!rawDate) { clearFeedback(); return; }
-    const message = (!DATETIME_RE.test(rawDate) || formatDate(`${rawDate}:00`) === "—")
-        ? "Ingresa una fecha y hora de entrega válidas."
-        : rawDate < minDate
-            ? "La fecha de entrega debe tener al menos 48 horas de anticipación (hora Colombia)." : null;
+    const message = getDeliveryDateError(rawDate);
     if (message) {
         showBanner(errorBanner, message, "error");
         deliveryInput.setAttribute("aria-invalid", "true");
@@ -128,20 +138,29 @@ function validateDeliveryDate() {
     }
 }
 
+async function refreshCheckout() {
+    const [cart, addressList] = await Promise.all([request("/cart", AUTH), request("/addresses", AUTH)]);
+    applyCheckoutState(cart, addressList);
+    return cart;
+}
+
+function handleUnauthorized() {
+    redirecting = true;
+    showBanner(errorBanner, "Tu sesión no es válida o ha expirado. Redirigiendo al inicio de sesión...", "error");
+}
+
 async function loadCheckout() {
     if (busy || redirecting) return;
     if (!loadedOnce) byId("checkout-retry-panel").hidden = true;
     showBanner(statusBanner, "Cargando datos de entrega...");
     setBusy(true);
     try {
-        const [cart, addressList] = await Promise.all([request("/cart", AUTH), request("/addresses", AUTH)]);
-        applyCheckoutState(cart, addressList);
+        await refreshCheckout();
         clearFeedback();
     } catch (error) {
         const status = error instanceof ApiError ? error.status : null;
         if (status === 401) {
-            redirecting = true;
-            showBanner(errorBanner, "Tu sesión no es válida o ha expirado. Redirigiendo al inicio de sesión...", "error");
+            handleUnauthorized();
             return;
         }
         if (!loadedOnce) {
@@ -154,6 +173,90 @@ async function loadCheckout() {
         };
         showBanner(errorBanner, messages[status] ?? "No se pudo cargar el checkout. Inténtalo más tarde.", "error");
     } finally { if (!redirecting) setBusy(false); }
+}
+
+function markInvalid(field, message) {
+    showBanner(errorBanner, message, "error");
+    field.setAttribute("aria-invalid", "true");
+    field.focus();
+}
+
+function showCreatedOrder(order) {
+    orderCreated = true;
+    canConfigure = false;
+    byId("checkout-delivery-card").hidden = true;
+    byId("checkout-summary-heading").textContent = "Resumen del pedido";
+    byId("checkout-estimate-hint").hidden = true;
+    renderSummary(order.items, parseMoney(order.subtotal), parseMoney(order.deliveryFee), parseMoney(order.total));
+    byId("created-order-message").textContent = `Pedido #${order.id} en estado pendiente. Total: ${formatCop(parseMoney(order.total))}.`;
+    byId("checkout-created").hidden = false;
+    byId("checkout-created-title").focus();
+    clearFeedback();
+}
+
+async function recoverAfterOrderAttempt() {
+    try {
+        const cart = await refreshCheckout();
+        return cart?.locked
+            ? "Ya tienes un pedido pendiente. Consulta su número arriba."
+            : "Se actualizó el carrito. Revisa la disponibilidad y la dirección antes de volver a intentar.";
+    } catch (error) {
+        if (error instanceof ApiError && error.status === 401) {
+            handleUnauthorized();
+            return null;
+        }
+        canConfigure = false;
+        byId("checkout-retry-panel").hidden = false;
+        return "No se pudo comprobar si se creó el pedido. Recarga el checkout antes de volver a intentarlo.";
+    }
+}
+
+async function createOrder(event) {
+    event.preventDefault();
+    if (busy || redirecting || !canConfigure || orderCreated) return;
+
+    const addressId = addressSelect.value;
+    if (!isPositiveLongId(addressId) || !addresses.some((address) => String(address.id) === addressId)) {
+        markInvalid(addressSelect, "Selecciona una dirección de entrega.");
+        return;
+    }
+
+    const rawDate = deliveryInput.value.trim();
+    const dateError = rawDate ? getDeliveryDateError(rawDate) : "Selecciona la fecha y hora de entrega.";
+    if (dateError) {
+        markInvalid(deliveryInput, dateError);
+        return;
+    }
+
+    showBanner(statusBanner, "Creando tu pedido...");
+    setBusy(true);
+    try {
+        const order = await request("/orders", {
+            ...AUTH,
+            method: "POST",
+            body: { addressId: Number(addressId), deliveryDate: `${rawDate}:00` }
+        });
+        if (!isPositiveLongId(order?.id) || !Array.isArray(order.items)) {
+            throw new ApiError(201, "La respuesta del pedido no es válida.");
+        }
+        showCreatedOrder(order);
+    } catch (error) {
+        const status = error instanceof ApiError ? error.status : null;
+        if (status === 401) {
+            handleUnauthorized();
+        } else if (status === 400) {
+            const dateMessage = getDeliveryDateError(rawDate);
+            if (dateMessage) showBanner(errorBanner, dateMessage, "error");
+            else showBanner(errorBanner, "Revisa la dirección y la fecha de entrega en Cúcuta.", "error");
+        } else if (status === 403) {
+            showBanner(errorBanner, "No tienes permiso para usar esta dirección o crear el pedido.", "error");
+        } else {
+            const warning = await recoverAfterOrderAttempt();
+            if (warning) showBanner(errorBanner, warning, "warning");
+        }
+    } finally {
+        if (!redirecting) setBusy(false);
+    }
 }
 
 renderStoreHeader(byId("store-header"));
@@ -169,10 +272,10 @@ if (!requireRole("CLIENT")) {
     workspace.hidden = false;
     ["retry-catalog-link", "empty-catalog-link"].forEach((id) => { byId(id).href = appPath("/"); });
     ["availability-cart-link", "back-to-cart-link"].forEach((id) => { byId(id).href = appPath("/pages/cart.html"); });
+    byId("created-order-cart-link").href = appPath("/pages/cart.html");
     ["no-addresses-link", "manage-addresses-link"].forEach((id) => { byId(id).href = appPath("/pages/addresses.html"); });
     ["input", "change"].forEach((ev) => deliveryInput.addEventListener(ev, validateDeliveryDate));
-    // Issue #26 will enable POST /api/orders here and redirect to payment.html only once payment.html is integrated.
-    form.addEventListener("submit", (event) => { event.preventDefault(); });
+    form.addEventListener("submit", createOrder);
     retryButton.addEventListener("click", () => void loadCheckout());
     void loadCheckout();
 }
