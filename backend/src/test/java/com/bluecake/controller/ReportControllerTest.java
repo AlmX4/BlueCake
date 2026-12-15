@@ -1,6 +1,7 @@
 package com.bluecake.controller;
 
 import com.bluecake.config.SecurityConfig;
+import com.bluecake.dto.report.TopProductResponseDTO;
 import com.bluecake.entity.User;
 import com.bluecake.enums.OrderStatus;
 import com.bluecake.enums.PaymentStatus;
@@ -23,6 +24,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
@@ -32,6 +35,7 @@ import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.util.Date;
+import java.util.List;
 import java.util.Optional;
 
 import static org.mockito.ArgumentMatchers.any;
@@ -58,6 +62,7 @@ class ReportControllerTest {
 
     private static final String AUTH_REQUIRED_MSG = "Authentication is required or token is invalid";
     private static final String ACCESS_DENIED_MSG = "Access denied: insufficient permissions";
+    private static final Pageable TOP_FIVE_PAGEABLE = PageRequest.of(0, 5);
 
     @Autowired
     private MockMvc mockMvc;
@@ -246,6 +251,176 @@ class ReportControllerTest {
 
         verify(reportRepository, never()).sumEffectiveSales(any(), any(), any(), any(), any());
         verify(reportRepository, never()).countOrders(any(), any());
+    }
+
+    @Test
+    void shouldReturnTopProductsWithoutDateFiltersForAdmin() throws Exception {
+        when(reportRepository.findTopProducts(
+                OrderStatus.DELIVERED, PaymentStatus.APPROVED, PaymentStatus.REFUNDED,
+                null, null, TOP_FIVE_PAGEABLE))
+                .thenReturn(List.of(
+                        new TopProductResponseDTO(1L, "Torta de Chocolate", 14L),
+                        new TopProductResponseDTO(2L, "Cheesecake de Fresa", 9L)
+                ));
+
+        mockMvc.perform(get("/api/admin/reports/top-products")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$").isArray())
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0].productId").value(1))
+                .andExpect(jsonPath("$[0].productName").value("Torta de Chocolate"))
+                .andExpect(jsonPath("$[0].unitsSold").value(14))
+                .andExpect(jsonPath("$[1].productId").value(2))
+                .andExpect(jsonPath("$[1].productName").value("Cheesecake de Fresa"))
+                .andExpect(jsonPath("$[1].unitsSold").value(9));
+    }
+
+    @Test
+    void shouldReturnTopProductsWithDateFiltersForAdmin() throws Exception {
+        LocalDateTime start = LocalDateTime.of(2026, 12, 1, 0, 0);
+        LocalDateTime endExclusive = LocalDateTime.of(2027, 1, 1, 0, 0);
+
+        when(reportRepository.findTopProducts(
+                OrderStatus.DELIVERED, PaymentStatus.APPROVED, PaymentStatus.REFUNDED,
+                start, endExclusive, TOP_FIVE_PAGEABLE))
+                .thenReturn(List.of(
+                        new TopProductResponseDTO(3L, "Red Velvet", 7L)
+                ));
+
+        mockMvc.perform(get("/api/admin/reports/top-products")
+                        .param("startDate", "2026-12-01")
+                        .param("endDate", "2026-12-31")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$").isArray())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].productId").value(3))
+                .andExpect(jsonPath("$[0].productName").value("Red Velvet"))
+                .andExpect(jsonPath("$[0].unitsSold").value(7));
+    }
+
+    @Test
+    void shouldReturnEmptyListAndAcceptCaseInsensitiveBearerForTopProducts() throws Exception {
+        when(reportRepository.findTopProducts(
+                OrderStatus.DELIVERED, PaymentStatus.APPROVED, PaymentStatus.REFUNDED,
+                null, null, TOP_FIVE_PAGEABLE))
+                .thenReturn(List.of());
+
+        mockMvc.perform(get("/api/admin/reports/top-products")
+                        .header("Authorization", "bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$").isArray())
+                .andExpect(jsonPath("$.length()").value(0));
+    }
+
+    @Test
+    void shouldAcceptMaxMysqlDate99991231ForTopProducts() throws Exception {
+        when(reportRepository.findTopProducts(
+                OrderStatus.DELIVERED, PaymentStatus.APPROVED, PaymentStatus.REFUNDED,
+                null, null, TOP_FIVE_PAGEABLE))
+                .thenReturn(List.of(new TopProductResponseDTO(5L, "Tres Leches", 4L)));
+
+        mockMvc.perform(get("/api/admin/reports/top-products")
+                        .param("endDate", "9999-12-31")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].productId").value(5));
+
+        LocalDateTime maxStart = LocalDateTime.of(9999, 12, 31, 0, 0);
+        when(reportRepository.findTopProducts(
+                OrderStatus.DELIVERED, PaymentStatus.APPROVED, PaymentStatus.REFUNDED,
+                maxStart, null, TOP_FIVE_PAGEABLE))
+                .thenReturn(List.of(new TopProductResponseDTO(6L, "Brownie", 2L)));
+
+        mockMvc.perform(get("/api/admin/reports/top-products")
+                        .param("startDate", "9999-12-31")
+                        .param("endDate", "9999-12-31")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].productId").value(6));
+    }
+
+    @Test
+    void shouldReturn400ForTopProductsInvalidDateStringsInvertedRangeAndOutOfBoundsDates() throws Exception {
+        mockMvc.perform(get("/api/admin/reports/top-products")
+                        .param("startDate", "not-a-date")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.message").value("Invalid value for parameter 'startDate'"));
+
+        mockMvc.perform(get("/api/admin/reports/top-products")
+                        .param("endDate", "2026-02-30")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.message").value("Invalid value for parameter 'endDate'"));
+
+        mockMvc.perform(get("/api/admin/reports/top-products")
+                        .param("startDate", "2026-12-31")
+                        .param("endDate", "2026-12-01")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.message").value("startDate must not be after endDate"));
+
+        mockMvc.perform(get("/api/admin/reports/top-products")
+                        .param("startDate", "0999-12-31")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400));
+
+        mockMvc.perform(get("/api/admin/reports/top-products")
+                        .param("endDate", "0999-12-31")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400));
+
+        verify(reportRepository, never()).findTopProducts(any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void shouldReturn401ForTopProductsMissingMalformedExpiredAndNoExpTokens() throws Exception {
+        mockMvc.perform(get("/api/admin/reports/top-products"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401))
+                .andExpect(jsonPath("$.message").value(AUTH_REQUIRED_MSG));
+
+        mockMvc.perform(get("/api/admin/reports/top-products")
+                        .header("Authorization", "Bearer invalid.jwt.token"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401))
+                .andExpect(jsonPath("$.message").value(AUTH_REQUIRED_MSG));
+
+        String expiredAdminToken = buildExpiredToken("admin@bluecake.local", 1L, Role.ADMIN.name());
+        mockMvc.perform(get("/api/admin/reports/top-products")
+                        .header("Authorization", "Bearer " + expiredAdminToken))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401))
+                .andExpect(jsonPath("$.message").value(AUTH_REQUIRED_MSG));
+
+        String tokenWithoutExp = buildTokenWithoutExpiration("admin@bluecake.local", 1L, Role.ADMIN.name());
+        mockMvc.perform(get("/api/admin/reports/top-products")
+                        .header("Authorization", "Bearer " + tokenWithoutExp))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401))
+                .andExpect(jsonPath("$.message").value(AUTH_REQUIRED_MSG));
+
+        verify(reportRepository, never()).findTopProducts(any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void shouldReturn403ForTopProductsWithClientRole() throws Exception {
+        mockMvc.perform(get("/api/admin/reports/top-products")
+                        .header("Authorization", "Bearer " + clientToken))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status").value(403))
+                .andExpect(jsonPath("$.message").value(ACCESS_DENIED_MSG));
+
+        verify(reportRepository, never()).findTopProducts(any(), any(), any(), any(), any(), any());
     }
 
     private String buildExpiredToken(String email, Long userId, String role) {

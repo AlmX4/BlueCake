@@ -15,7 +15,7 @@
         <aside id="admin-sidebar" class="admin-sidebar"></aside>
         <main class="admin-main">
             <h1>Panel de administración</h1>
-            <noscript><p class="message message--error">Activa JavaScript para consultar los indicadores de ventas.</p></noscript>
+            <noscript><p class="message message--error">Activa JavaScript para consultar los indicadores de ventas y los productos más vendidos.</p></noscript>
             <p id="access-error" class="message message--error" role="alert" hidden>
                 Esta página requiere una cuenta de administrador.
                 <a href="../pages/login.html">Ir a inicio de sesión</a>
@@ -24,7 +24,7 @@
             <div id="dashboard-content" hidden>
                 <section class="card dashboard-section" aria-labelledby="report-filter-heading">
                     <h2 id="report-filter-heading">Filtrar indicadores por fecha</h2>
-                    <p>Consulta las ventas efectivas y el total de pedidos para todo el historial o dentro de un rango de fechas.</p>
+                    <p>Consulta las ventas efectivas, el total de pedidos y los productos más vendidos para todo el historial o dentro de un rango de fechas.</p>
                     <form id="report-filter-form" method="post" novalidate>
                         <div class="admin-grid">
                             <div class="form-field">
@@ -44,11 +44,12 @@
                     </form>
                 </section>
 
-                <p id="report-error" class="message message--error" role="alert" hidden></p>
-                <p id="report-status" role="status" aria-live="polite"></p>
+                <p id="filter-error" class="message message--error" role="alert" hidden></p>
 
-                <section class="dashboard-section" aria-labelledby="report-summary-heading">
+                <section id="report-summary-section" class="dashboard-section" aria-labelledby="report-summary-heading">
                     <h2 id="report-summary-heading">Indicadores de ventas</h2>
+                    <p id="summary-error" class="message message--error" role="alert" hidden></p>
+                    <p id="summary-status" role="status" aria-live="polite"></p>
                     <div class="admin-grid">
                         <article class="card">
                             <h3>Ventas efectivas</h3>
@@ -60,6 +61,27 @@
                             <p id="total-orders-value" class="report-metric-value">—</p>
                             <p class="report-metric-note">Todos los pedidos registrados, incluidos cancelados, filtrados por fecha de creación.</p>
                         </article>
+                    </div>
+                </section>
+
+                <section id="top-products-section" class="card dashboard-section" aria-labelledby="top-products-heading">
+                    <h2 id="top-products-heading">Productos más vendidos (Top 5)</h2>
+                    <p class="report-metric-note">Unidades vendidas acumuladas de todas las variantes en pedidos entregados con pago aprobado no reembolsado, filtrados por fecha de entrega efectiva.</p>
+                    <p id="top-products-error" class="message message--error" role="alert" hidden></p>
+                    <p id="top-products-status" role="status" aria-live="polite"></p>
+                    <div id="top-products-table-wrapper" class="table-scroll" tabindex="0" hidden>
+                        <table class="data-table top-products-table">
+                            <caption>Top 5 de productos más vendidos por unidades</caption>
+                            <thead>
+                                <tr>
+                                    <th scope="col">Posición</th>
+                                    <th scope="col">Producto</th>
+                                    <th scope="col">Unidades vendidas</th>
+                                    <th scope="col">Proporción relativa</th>
+                                </tr>
+                            </thead>
+                            <tbody id="top-products-body"></tbody>
+                        </table>
                     </div>
                 </section>
             </div>
