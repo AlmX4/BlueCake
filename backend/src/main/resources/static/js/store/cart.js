@@ -133,7 +133,8 @@ function applyCart(cart) {
     const locked = cart?.locked === true;
     const available = cart?.available === true;
     const canClear = hasItems && !locked;
-    const orderRef = isPositiveLongId(cart?.pendingOrderId) ? `el pedido pendiente #${String(cart.pendingOrderId)}` : "un pedido pendiente";
+    const pendingOrderId = isPositiveLongId(cart?.pendingOrderId) ? String(cart.pendingOrderId) : null;
+    const orderRef = pendingOrderId ? `el pedido pendiente #${pendingOrderId}` : "un pedido pendiente";
 
     for (const [id, hidden] of [
         ["cart-retry-panel", true], ["cart-locked-banner", !locked], ["cart-availability-banner", !hasItems || locked || available],
@@ -145,6 +146,16 @@ function applyCart(cart) {
     clearCartButton.disabled = busy || !canClear;
     byId("cart-locked-message").textContent = locked
         ? `Tu carrito está en modo de solo lectura porque tienes ${orderRef}. Mientras exista este pedido no puedes modificar ni eliminar productos.` : "";
+
+    const pendingOrderLink = byId("cart-pending-order-link");
+    if (locked && pendingOrderId) {
+        pendingOrderLink.href = `${appPath("/pages/order-detail.html")}?${new URLSearchParams({ id: pendingOrderId })}`;
+        pendingOrderLink.hidden = false;
+    } else {
+        pendingOrderLink.removeAttribute("href");
+        pendingOrderLink.hidden = true;
+    }
+
     itemsList.replaceChildren();
 
     const summaryAvailability = byId("summary-availability");
