@@ -134,7 +134,8 @@ function applyCart(cart) {
 
     for (const [id, hidden] of [
         ["cart-retry-panel", true], ["cart-locked-banner", !locked], ["cart-availability-banner", !hasItems || locked || available],
-        ["cart-empty", hasItems], ["cart-content", !hasItems], ["summary-delivery-row", !hasItems], ["summary-total-row", !hasItems]
+        ["cart-empty", hasItems], ["cart-content", !hasItems], ["summary-delivery-row", !hasItems], ["summary-total-row", !hasItems],
+        ["checkout-link", !(hasItems && !locked && available)]
     ]) byId(id).hidden = hidden;
     byId("cart-locked-message").textContent = locked
         ? `Tu carrito está en modo de solo lectura porque tienes ${orderRef}. Mientras exista este pedido no puedes modificar ni eliminar productos.` : "";
@@ -264,6 +265,7 @@ if (!requireRole("CLIENT")) {
     }
 } else {
     workspace.hidden = false;
+    byId("checkout-link").href = appPath("/pages/checkout.html");
     ["retry-catalog-link", "empty-catalog-link", "continue-shopping-link"].forEach((id) => { byId(id).href = appPath("/"); });
     byId("retry-cart").addEventListener("click", () => void loadCart(false));
     byId("empty-reload-cart").addEventListener("click", () => void loadCart(true));

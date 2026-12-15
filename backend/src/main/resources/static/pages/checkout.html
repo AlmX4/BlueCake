@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Configurar entrega | BlueCake</title>
+    <link rel="stylesheet" href="../css/base.css">
+    <link rel="stylesheet" href="../css/components.css">
+    <link rel="stylesheet" href="../css/store.css">
+</head>
+<body>
+    <header id="store-header"></header>
+    <main class="store-main">
+        <h1>Configurar entrega</h1>
+        <p class="auth-subtitle">Selecciona tu dirección en Cúcuta y la fecha de entrega para crear tu pedido.</p>
+        <noscript><p class="message message--error">Activa JavaScript para configurar la entrega y crear tu pedido en BlueCake.</p></noscript>
+        <section id="access-error" class="card" aria-labelledby="access-error-title" hidden>
+            <h2 id="access-error-title">Acceso restringido</h2>
+            <p class="message message--error">La configuración de entrega es exclusiva para cuentas de cliente.</p>
+            <div class="cart-actions">
+                <a id="access-admin-link" class="button" href="../admin/index.html">Ir al panel de administración</a>
+                <a id="access-catalog-link" class="button button--secondary" href="../index.html">Ir al catálogo</a>
+            </div>
+        </section>
+        <div id="checkout-workspace" hidden>
+            <p id="checkout-status" class="message" role="status" aria-live="polite" hidden></p>
+            <p id="checkout-error" class="message" role="alert" aria-live="polite" hidden></p>
+            <section id="checkout-locked-banner" class="card cart-banner cart-banner--warning" aria-labelledby="checkout-locked-title" hidden>
+                <h2 id="checkout-locked-title">Tienes un pedido pendiente</h2>
+                <p id="checkout-locked-message" class="message message--warning"></p>
+            </section>
+            <section id="checkout-availability-banner" class="card cart-banner cart-banner--warning" aria-labelledby="checkout-availability-title" hidden>
+                <h2 id="checkout-availability-title">Disponibilidad insuficiente</h2>
+                <p class="message message--warning">Algunos postres de tu carrito ya no están disponibles. Ajusta tu carrito antes de crear el pedido.</p>
+                <a id="availability-cart-link" class="button button--secondary" href="cart.html">Volver al carrito</a>
+            </section>
+            <section id="checkout-retry-panel" class="card cart-empty" aria-labelledby="checkout-retry-title" hidden>
+                <h2 id="checkout-retry-title">No se pudo cargar el checkout</h2>
+                <p>Comprueba tu conexión e intenta nuevamente para configurar tu entrega.</p>
+                <div class="cart-actions">
+                    <button id="retry-checkout" class="button" type="button">Volver a intentar</button>
+                    <a id="retry-catalog-link" class="button button--secondary" href="../index.html">Ir al catálogo</a>
+                </div>
+            </section>
+            <section id="checkout-empty" class="card cart-empty" aria-labelledby="checkout-empty-title" hidden>
+                <h2 id="checkout-empty-title">Tu carrito está vacío.</h2>
+                <p>Agrega postres a tu carrito antes de configurar la entrega de tu pedido.</p>
+                <a id="empty-catalog-link" class="button" href="../index.html">Explorar catálogo</a>
+            </section>
+            <div id="checkout-content" class="cart-layout" hidden>
+                <section class="card checkout-card" aria-labelledby="delivery-heading">
+                    <h2 id="delivery-heading">Datos de entrega</h2>
+                    <dl class="profile-meta checkout-policy">
+                        <div><dt class="profile-meta__label">Modalidad</dt><dd class="profile-meta__value">Solo domicilio en Cúcuta (sin recogida en tienda)</dd></div>
+                        <div><dt class="profile-meta__label">Tarifa fija</dt><dd class="profile-meta__value">$ 5.000 COP</dd></div>
+                        <div><dt class="profile-meta__label">Anticipación mínima</dt><dd class="profile-meta__value">48 horas (hora Colombia)</dd></div>
+                    </dl>
+                    <div id="checkout-no-addresses" class="checkout-notice" hidden>
+                        <p class="message message--warning">No tienes direcciones registradas. Registra una dirección en Cúcuta para continuar.</p>
+                        <a id="no-addresses-link" class="button button--secondary" href="addresses.html">Agregar dirección</a>
+                    </div>
+                    <form id="checkout-form" method="post" novalidate>
+                        <div class="form-field">
+                            <label for="addressId">Dirección de entrega</label>
+                            <select id="addressId" name="addressId" required></select>
+                            <p class="form-hint"><a id="manage-addresses-link" href="addresses.html">Gestionar direcciones</a></p>
+                        </div>
+                        <div class="form-field">
+                            <label for="deliveryDate">Fecha y hora de entrega (hora Colombia)</label>
+                            <input id="deliveryDate" name="deliveryDate" type="datetime-local" required>
+                            <p id="delivery-date-hint" class="form-hint"></p>
+                        </div>
+                        <p id="checkout-pending-notice" class="message message--warning">La creación de pedidos se habilitará cuando se integre el registro de pedidos (Issue #26). Por ahora puedes consultar el resumen y verificar tu dirección y fecha de entrega.</p>
+                        <div class="cart-actions">
+                            <button id="checkout-submit" class="button" type="submit" disabled>Crear pedido</button>
+                            <a id="back-to-cart-link" class="button button--secondary" href="cart.html">Volver al carrito</a>
+                        </div>
+                    </form>
+                </section>
+                <aside class="card cart-summary" aria-labelledby="checkout-summary-heading">
+                    <h2 id="checkout-summary-heading">Resumen estimado</h2>
+                    <ul id="checkout-items-list" class="checkout-items"></ul>
+                    <dl class="cart-summary-list">
+                        <div class="cart-summary-row"><dt>Subtotal de productos</dt><dd id="summary-subtotal">$ 0</dd></div>
+                        <div class="cart-summary-row"><dt>Domicilio fijo (Cúcuta)</dt><dd id="summary-delivery">$ 5.000</dd></div>
+                        <div class="cart-summary-row cart-summary-row--total"><dt>Total estimado</dt><dd id="summary-total">$ 5.000</dd></div>
+                    </dl>
+                    <p class="form-hint">Los valores son estimados. El servidor calcula los montos definitivos al crear el pedido.</p>
+                </aside>
+            </div>
+        </div>
+    </main>
+    <footer id="store-footer"></footer>
+    <script type="module" src="../js/store/checkout.js"></script>
+</body>
+</html>
