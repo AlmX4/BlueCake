@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Detalle del pedido | BlueCake</title>
+    <link rel="stylesheet" href="../css/base.css">
+    <link rel="stylesheet" href="../css/components.css">
+    <link rel="stylesheet" href="../css/admin.css">
+</head>
+<body>
+    <header id="admin-header"></header>
+    <div class="admin-shell">
+        <aside id="admin-sidebar" class="admin-sidebar"></aside>
+        <main class="admin-main">
+            <h1 id="order-heading">Detalle del pedido</h1>
+            <noscript><p class="message message--error">Activa JavaScript para consultar el pedido.</p></noscript>
+            <p id="access-error" class="message message--error" role="alert" hidden>
+                Esta página requiere una cuenta de administrador. <a href="../index.html">Volver al catálogo</a>
+            </p>
+            <div id="order-workspace" hidden>
+                <p><a href="orders.html">Volver a pedidos</a></p>
+                <p id="order-status" role="status"></p>
+                <p id="order-feedback" class="message message--error" role="alert" hidden></p>
+                <div id="order-content" hidden>
+                    <div class="order-detail-grid">
+                        <section class="card" aria-labelledby="order-summary">
+                            <h2 id="order-summary">Datos del pedido</h2>
+                            <dl id="order-summary-values" class="order-detail-values"></dl>
+                        </section>
+                        <section class="card" aria-labelledby="order-delivery">
+                            <h2 id="order-delivery">Destinatario y entrega</h2>
+                            <dl id="order-delivery-values" class="order-detail-values"></dl>
+                        </section>
+                    </div>
+                    <section class="card" aria-labelledby="order-items">
+                        <h2 id="order-items">Productos del pedido</h2>
+                        <div class="table-scroll" role="region" aria-labelledby="order-items" tabindex="0">
+                            <table class="data-table">
+                                <thead>
+                                    <tr>
+                                        <th scope="col">Producto</th>
+                                        <th scope="col">Tamaño</th>
+                                        <th scope="col">Sabor</th>
+                                        <th scope="col">Cantidad</th>
+                                        <th scope="col">Precio unitario</th>
+                                        <th scope="col">Subtotal</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="order-item-rows"></tbody>
+                            </table>
+                        </div>
+                    </section>
+                </div>
+            </div>
+        </main>
+    </div>
+    <script type="module" src="../js/admin/order-detail.js"></script>
+</body>
+</html>

@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pedidos | BlueCake</title>
+    <link rel="stylesheet" href="../css/base.css">
+    <link rel="stylesheet" href="../css/components.css">
+    <link rel="stylesheet" href="../css/admin.css">
+</head>
+<body>
+    <header id="admin-header"></header>
+    <div class="admin-shell">
+        <aside id="admin-sidebar" class="admin-sidebar"></aside>
+        <main class="admin-main">
+            <h1>Pedidos</h1>
+            <noscript><p class="message message--error">Activa JavaScript para consultar los pedidos.</p></noscript>
+            <p id="access-error" class="message message--error" role="alert" hidden>
+                Esta página requiere una cuenta de administrador. <a href="../index.html">Volver al catálogo</a>
+            </p>
+            <section id="orders-content" class="card" aria-labelledby="orders-heading" hidden>
+                <h2 id="orders-heading">Pedidos de clientes</h2>
+                <form id="orders-filters">
+                    <fieldset id="order-filter-fields" class="order-filters" disabled>
+                        <legend>Filtrar pedidos</legend>
+                        <div class="form-field">
+                            <label for="status">Estado</label>
+                            <select id="status" name="status">
+                                <option value="">Todos</option>
+                                <option value="PENDING">Pendiente</option>
+                                <option value="CONFIRMED">Confirmado · Por preparar</option>
+                                <option value="IN_PREPARATION">En preparación</option>
+                                <option value="READY">Listo</option>
+                                <option value="SHIPPED">Enviado</option>
+                                <option value="DELIVERED">Entregado</option>
+                                <option value="CANCELLED">Cancelado</option>
+                            </select>
+                        </div>
+                        <div class="form-field">
+                            <label for="startDate">Fecha de creación desde</label>
+                            <input id="startDate" name="startDate" type="date" min="1000-01-01" max="9999-12-31">
+                        </div>
+                        <div class="form-field">
+                            <label for="endDate">Fecha de creación hasta</label>
+                            <input id="endDate" name="endDate" type="date" min="1000-01-01" max="9999-12-31">
+                        </div>
+                        <div class="order-filter-actions">
+                            <button class="button" type="submit">Aplicar filtros</button>
+                            <button id="orders-clear-filters" class="button button--secondary" type="button">Limpiar filtros</button>
+                        </div>
+                    </fieldset>
+                </form>
+                <p id="orders-feedback" class="message message--error" role="alert" hidden></p>
+                <p id="orders-status" role="status"></p>
+                <div id="orders-table" class="table-scroll" role="region" aria-labelledby="orders-heading" tabindex="0" hidden>
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th scope="col">Pedido</th>
+                                <th scope="col">Cliente</th>
+                                <th scope="col">Estado</th>
+                                <th scope="col">Creación</th>
+                                <th scope="col">Entrega programada</th>
+                                <th scope="col">Total</th>
+                            </tr>
+                        </thead>
+                        <tbody id="orders-rows"></tbody>
+                    </table>
+                </div>
+            </section>
+        </main>
+    </div>
+    <script type="module" src="../js/admin/orders.js"></script>
+</body>
+</html>
