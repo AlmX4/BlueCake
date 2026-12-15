@@ -301,3 +301,19 @@
     .cart-layout { grid-template-columns: minmax(0, 1fr) minmax(19rem, 23rem); }
     .cart-summary { position: sticky; top: var(--space-4); }
 }
+
+.checkout-card { min-width: 0; }
+.checkout-policy { display: grid; gap: var(--space-2); }
+.checkout-notice { margin-bottom: var(--space-4); }
+.checkout-items { display: grid; gap: var(--space-2); margin: 0 0 var(--space-4); padding: 0; list-style: none; }
+.checkout-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: var(--space-3);
+    padding-bottom: var(--space-2);
+    border-bottom: 1px solid var(--color-border);
+}
+.checkout-item__name { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
+.checkout-item__meta { margin: 0; color: var(--color-neutral); font-size: 0.875rem; overflow-wrap: anywhere; }
+.checkout-item__price { font-weight: 700; white-space: nowrap; }
