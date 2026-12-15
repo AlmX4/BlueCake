@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mi carrito | BlueCake</title>
+    <link rel="stylesheet" href="../css/base.css">
+    <link rel="stylesheet" href="../css/components.css">
+    <link rel="stylesheet" href="../css/store.css">
+</head>
+<body>
+    <header id="store-header"></header>
+    <main class="store-main">
+        <h1>Mi carrito</h1>
+        <p class="auth-subtitle">Consulta los postres seleccionados, ajusta las cantidades y verifica la disponibilidad antes de realizar tu pedido.</p>
+        <noscript><p class="message message--error">Activa JavaScript para consultar y modificar tu carrito de compras en BlueCake.</p></noscript>
+
+        <section id="access-error" class="card" aria-labelledby="access-error-title" hidden>
+            <h2 id="access-error-title">Acceso restringido</h2>
+            <p class="message message--error">El carrito de compras es exclusivo para cuentas de cliente.</p>
+            <div class="cart-actions">
+                <a id="access-admin-link" class="button" href="../admin/index.html">Ir al panel de administración</a>
+                <a id="access-catalog-link" class="button button--secondary" href="../index.html">Ir al catálogo</a>
+            </div>
+        </section>
+
+        <div id="cart-workspace" hidden>
+            <p id="cart-status" class="message" role="status" aria-live="polite" hidden></p>
+            <p id="cart-error" class="message" role="alert" aria-live="polite" hidden></p>
+
+            <section id="cart-locked-banner" class="card cart-banner cart-banner--warning" aria-labelledby="cart-locked-title" hidden>
+                <h2 id="cart-locked-title">Carrito en modo de solo lectura</h2>
+                <p id="cart-locked-message" class="message message--warning"></p>
+            </section>
+
+            <section id="cart-availability-banner" class="card cart-banner cart-banner--warning" aria-labelledby="cart-availability-title" hidden>
+                <h2 id="cart-availability-title">Disponibilidad insuficiente</h2>
+                <p id="cart-availability-message" class="message message--warning">
+                    Algunos postres de tu carrito ya no están disponibles o superan la disponibilidad acumulada de ingredientes. Ajusta las cantidades o elimina elementos para poder realizar tu pedido.
+                </p>
+            </section>
+
+            <section id="cart-retry-panel" class="card cart-empty" aria-labelledby="cart-retry-title" hidden>
+                <h2 id="cart-retry-title">No se pudo cargar tu carrito</h2>
+                <p>Comprueba tu conexión e intenta nuevamente para ver los productos de tu carrito.</p>
+                <div class="cart-actions">
+                    <button id="retry-cart" class="button" type="button">Volver a intentar</button>
+                    <a id="retry-catalog-link" class="button button--secondary" href="../index.html">Ir al catálogo</a>
+                </div>
+            </section>
+
+            <section id="cart-empty" class="card cart-empty" aria-labelledby="cart-empty-title" hidden>
+                <h2 id="cart-empty-title">Tu carrito está vacío.</h2>
+                <p>Aún no has agregado postres a tu carrito. Explora el catálogo para elegir tus presentaciones favoritas.</p>
+                <div class="cart-actions">
+                    <a id="empty-catalog-link" class="button" href="../index.html">Explorar catálogo</a>
+                    <button id="empty-reload-cart" class="button button--secondary" type="button">Recargar carrito</button>
+                </div>
+            </section>
+
+            <div id="cart-content" class="cart-layout" hidden>
+                <section class="cart-items-section" aria-labelledby="cart-items-heading">
+                    <h2 id="cart-items-heading">Productos en tu carrito</h2>
+                    <ul id="cart-items-list" class="cart-items-list"></ul>
+                </section>
+
+                <aside class="card cart-summary" aria-labelledby="cart-summary-heading">
+                    <h2 id="cart-summary-heading">Resumen estimado</h2>
+                    <dl class="cart-summary-list">
+                        <div class="cart-summary-row">
+                            <dt>Subtotal de productos</dt>
+                            <dd id="summary-subtotal">$ 0</dd>
+                        </div>
+                        <div id="summary-delivery-row" class="cart-summary-row">
+                            <dt>Domicilio estimado (Cúcuta)</dt>
+                            <dd id="summary-delivery">$ 5.000</dd>
+                        </div>
+                        <div id="summary-total-row" class="cart-summary-row cart-summary-row--total">
+                            <dt>Total estimado</dt>
+                            <dd id="summary-total">$ 5.000</dd>
+                        </div>
+                    </dl>
+                    <p class="form-hint">El valor del domicilio en Cúcuta y el total mostrados son estimados hasta confirmar tu pedido.</p>
+                    <p id="summary-availability" class="message" role="status" aria-live="polite"></p>
+                    <div class="cart-summary-actions">
+                        <a id="continue-shopping-link" class="button button--secondary" href="../index.html">Seguir comprando</a>
+                        <button id="reload-cart" class="button button--secondary" type="button">Recargar carrito</button>
+                    </div>
+                </aside>
+            </div>
+        </div>
+    </main>
+    <footer id="store-footer"></footer>
+    <script type="module" src="../js/store/cart.js"></script>
+</body>
+</html>

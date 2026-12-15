@@ -141,8 +141,11 @@ public class InventoryService {
     /**
      * Validates the accumulated ingredient consumption for the requested variant quantities.
      * The check is read-only: it never modifies stock or creates movements.
+     * Configured with {@code noRollbackFor = ConflictException.class} so callers running inside
+     * an outer transaction (such as cart reads or item deletions) can catch availability conflicts
+     * without marking the enclosing transaction rollback-only.
      */
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, noRollbackFor = ConflictException.class)
     public void validateAvailability(Map<Long, Integer> requestedQuantities) {
         if (requestedQuantities == null || requestedQuantities.isEmpty()) {
             throw new BadRequestException("Requested quantities are required");
