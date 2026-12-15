@@ -56,6 +56,34 @@ public class OrderController {
         return orderService.createOrder(request);
     }
 
+    @GetMapping("/orders")
+    @Operation(summary = "List the authenticated client's orders",
+            description = "Returns only the orders owned by the authenticated client, newest first.")
+    @ApiResponse(responseCode = "200", description = "Own order summaries")
+    @ApiResponse(responseCode = "401", description = "Authentication required",
+            content = @Content(schema = @Schema(implementation = ErrorResponseDTO.class)))
+    @ApiResponse(responseCode = "403", description = "CLIENT role required",
+            content = @Content(schema = @Schema(implementation = ErrorResponseDTO.class)))
+    public List<OrderSummaryResponseDTO> findMyOrders() {
+        return orderService.findMyOrders();
+    }
+
+    @GetMapping("/orders/{id}")
+    @Operation(summary = "Get one of the authenticated client's orders",
+            description = "Returns the historical order detail only when it belongs to the authenticated client.")
+    @ApiResponse(responseCode = "200", description = "Own order detail")
+    @ApiResponse(responseCode = "400", description = "Invalid order id",
+            content = @Content(schema = @Schema(implementation = ErrorResponseDTO.class)))
+    @ApiResponse(responseCode = "401", description = "Authentication required",
+            content = @Content(schema = @Schema(implementation = ErrorResponseDTO.class)))
+    @ApiResponse(responseCode = "403", description = "CLIENT role required or order belongs to another client",
+            content = @Content(schema = @Schema(implementation = ErrorResponseDTO.class)))
+    @ApiResponse(responseCode = "404", description = "Order not found",
+            content = @Content(schema = @Schema(implementation = ErrorResponseDTO.class)))
+    public OrderResponseDTO getMyOrder(@PathVariable @Positive Long id) {
+        return orderService.getMyOrder(id);
+    }
+
     @GetMapping("/admin/orders")
     @Operation(summary = "List customer orders filtered by status and order creation dates")
     @ApiResponse(responseCode = "200", description = "Matching order summaries")

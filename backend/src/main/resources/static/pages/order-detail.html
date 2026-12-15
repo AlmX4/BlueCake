@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Detalle del pedido | BlueCake</title>
+    <link rel="stylesheet" href="../css/base.css">
+    <link rel="stylesheet" href="../css/components.css">
+    <link rel="stylesheet" href="../css/store.css">
+</head>
+<body>
+    <header id="store-header"></header>
+    <main class="store-main">
+        <h1>Pedido <span id="order-number"></span></h1>
+        <noscript>
+            <p class="message message--error">Activa JavaScript para consultar el pedido.</p>
+        </noscript>
+
+        <section id="access-error" class="card" aria-labelledby="access-error-title" hidden>
+            <h2 id="access-error-title">Acceso restringido</h2>
+            <p class="message message--error">El detalle de pedidos es exclusivo para cuentas de cliente.</p>
+            <div class="cart-actions">
+                <a id="access-admin-link" class="button" href="../admin/index.html">Ir al panel de administración</a>
+                <a id="access-catalog-link" class="button button--secondary" href="../index.html">Ir al catálogo</a>
+            </div>
+        </section>
+
+        <div id="order-workspace" hidden>
+            <p><a href="orders.html">Volver a mis pedidos</a></p>
+            <p id="order-status" class="message" role="status" aria-live="polite" hidden></p>
+            <p id="order-error" class="message message--error" role="alert" aria-live="polite" hidden></p>
+
+            <div id="order-content" hidden>
+                <div class="cart-layout">
+                    <section class="card" aria-labelledby="order-summary-title">
+                        <h2 id="order-summary-title">Resumen del pedido</h2>
+                        <dl id="order-summary-values" class="cart-summary-list"></dl>
+                    </section>
+                    <section class="card" aria-labelledby="order-delivery-title">
+                        <h2 id="order-delivery-title">Entrega</h2>
+                        <dl id="order-delivery-values" class="cart-summary-list"></dl>
+                    </section>
+                </div>
+
+                <section class="card" aria-labelledby="order-items-title">
+                    <h2 id="order-items-title">Productos del pedido</h2>
+                    <div class="table-scroll" role="region" aria-labelledby="order-items-title" tabindex="0">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Producto</th>
+                                    <th scope="col">Tamaño</th>
+                                    <th scope="col">Sabor</th>
+                                    <th scope="col">Cantidad</th>
+                                    <th scope="col">Precio unitario</th>
+                                    <th scope="col">Subtotal</th>
+                                </tr>
+                            </thead>
+                            <tbody id="order-item-rows"></tbody>
+                        </table>
+                    </div>
+                </section>
+            </div>
+        </div>
+    </main>
+    <footer id="store-footer"></footer>
+    <script type="module" src="../js/store/order-detail.js"></script>
+</body>
+</html>

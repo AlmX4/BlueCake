@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mis pedidos | BlueCake</title>
+    <link rel="stylesheet" href="../css/base.css">
+    <link rel="stylesheet" href="../css/components.css">
+    <link rel="stylesheet" href="../css/store.css">
+</head>
+<body>
+    <header id="store-header"></header>
+    <main class="store-main">
+        <h1>Mis pedidos</h1>
+        <p class="auth-subtitle">Consulta el historial de tus pedidos y abre cada uno para revisar su detalle.</p>
+        <noscript>
+            <p class="message message--error">Activa JavaScript para consultar tus pedidos.</p>
+        </noscript>
+
+        <section id="access-error" class="card" aria-labelledby="access-error-title" hidden>
+            <h2 id="access-error-title">Acceso restringido</h2>
+            <p class="message message--error">El historial de pedidos es exclusivo para cuentas de cliente.</p>
+            <div class="cart-actions">
+                <a id="access-admin-link" class="button" href="../admin/index.html">Ir al panel de administración</a>
+                <a id="access-catalog-link" class="button button--secondary" href="../index.html">Ir al catálogo</a>
+            </div>
+        </section>
+
+        <div id="orders-workspace" hidden>
+            <p id="orders-status" class="message" role="status" aria-live="polite" hidden></p>
+            <p id="orders-error" class="message message--error" role="alert" aria-live="polite" hidden></p>
+
+            <section id="orders-empty" class="card cart-empty" aria-labelledby="orders-empty-title" hidden>
+                <h2 id="orders-empty-title">Aún no tienes pedidos.</h2>
+                <p>Cuando generes un pedido desde tu carrito, aparecerá aquí para que puedas consultar su estado.</p>
+                <div class="cart-actions">
+                    <a id="empty-catalog-link" class="button" href="../index.html">Explorar catálogo</a>
+                </div>
+            </section>
+
+            <section id="orders-content" class="card" aria-labelledby="orders-list-title" hidden>
+                <h2 id="orders-list-title">Historial de pedidos</h2>
+                <div class="table-scroll" role="region" aria-labelledby="orders-list-title" tabindex="0">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th scope="col">Pedido</th>
+                                <th scope="col">Fecha</th>
+                                <th scope="col">Estado</th>
+                                <th scope="col">Total</th>
+                                <th scope="col">Entrega programada</th>
+                                <th scope="col">Acciones</th>
+                            </tr>
+                        </thead>
+                        <tbody id="orders-rows"></tbody>
+                    </table>
+                </div>
+            </section>
+            <div class="cart-actions">
+                <button id="reload-orders" class="button button--secondary" type="button">Recargar pedidos</button>
+                <a id="orders-catalog-link" class="button button--secondary" href="../index.html">Ir al catálogo</a>
+            </div>
+        </div>
+    </main>
+    <footer id="store-footer"></footer>
+    <script type="module" src="../js/store/orders.js"></script>
+</body>
+</html>

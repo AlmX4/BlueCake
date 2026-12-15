@@ -117,8 +117,7 @@ public class OrderService {
         LocalDateTime fromDate = startDate == null ? null : startDate.atStartOfDay();
         LocalDateTime throughDate = endDate == null ? null : endDate.atTime(23, 59, 59);
         return orderRepository.findForAdministration(status, fromDate, throughDate).stream()
-                .map(order -> new OrderSummaryResponseDTO(order.getId(), order.getUser().getId(), order.getStatus(),
-                        order.getTotal(), order.getCreatedAt(), order.getDeliveryDate()))
+                .map(this::toSummary)
                 .toList();
     }
 
@@ -127,6 +126,27 @@ public class OrderService {
         return orderRepository.findById(id)
                 .map(this::toResponse)
                 .orElseThrow(() -> new ResourceNotFoundException("Order not found"));
+    }
+
+    @Transactional(readOnly = true)
+    public List<OrderSummaryResponseDTO> findMyOrders() {
+        Long userId = currentUserProvider.getCurrentUserId();
+        return orderRepository.findByUserIdOrderByCreatedAtDescIdDesc(userId).stream()
+                .map(this::toSummary)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public OrderResponseDTO getMyOrder(Long id) {
+        Order order = orderRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Order not found"));
+        currentUserProvider.assertOwner(order.getUser().getId());
+        return toResponse(order);
+    }
+
+    private OrderSummaryResponseDTO toSummary(Order order) {
+        return new OrderSummaryResponseDTO(order.getId(), order.getUser().getId(), order.getStatus(),
+                order.getTotal(), order.getCreatedAt(), order.getDeliveryDate());
     }
 
     private void validateFilterDate(LocalDate date) {
