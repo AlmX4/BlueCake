@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Panel de administración | BlueCake</title>
+    <link rel="stylesheet" href="../css/base.css">
+    <link rel="stylesheet" href="../css/components.css">
+    <link rel="stylesheet" href="../css/admin.css">
+</head>
+<body>
+    <header id="admin-header"></header>
+
+    <div class="admin-shell">
+        <aside id="admin-sidebar" class="admin-sidebar"></aside>
+        <main class="admin-main">
+            <h1>Panel de administración</h1>
+            <noscript><p class="message message--error">Activa JavaScript para consultar los indicadores de ventas.</p></noscript>
+            <p id="access-error" class="message message--error" role="alert" hidden>
+                Esta página requiere una cuenta de administrador.
+                <a href="../pages/login.html">Ir a inicio de sesión</a>
+            </p>
+
+            <div id="dashboard-content" hidden>
+                <section class="card dashboard-section" aria-labelledby="report-filter-heading">
+                    <h2 id="report-filter-heading">Filtrar indicadores por fecha</h2>
+                    <p>Consulta las ventas efectivas y el total de pedidos para todo el historial o dentro de un rango de fechas.</p>
+                    <form id="report-filter-form" method="post" novalidate>
+                        <div class="admin-grid">
+                            <div class="form-field">
+                                <label for="start-date">Fecha inicial</label>
+                                <input id="start-date" name="startDate" type="date">
+                            </div>
+                            <div class="form-field">
+                                <label for="end-date">Fecha final</label>
+                                <input id="end-date" name="endDate" type="date">
+                            </div>
+                        </div>
+                        <div class="dashboard-actions">
+                            <button id="apply-filter-button" class="button" type="submit" disabled>Aplicar filtro</button>
+                            <button id="clear-filter-button" class="button button--secondary" type="button">Limpiar filtros</button>
+                            <button id="reload-report-button" class="button button--secondary" type="button">Actualizar</button>
+                        </div>
+                    </form>
+                </section>
+
+                <p id="report-error" class="message message--error" role="alert" hidden></p>
+                <p id="report-status" role="status" aria-live="polite"></p>
+
+                <section class="dashboard-section" aria-labelledby="report-summary-heading">
+                    <h2 id="report-summary-heading">Indicadores de ventas</h2>
+                    <div class="admin-grid">
+                        <article class="card">
+                            <h3>Ventas efectivas</h3>
+                            <p id="total-sales-value" class="report-metric-value">—</p>
+                            <p class="report-metric-note">Suma del total histórico con domicilio de pedidos entregados con pago aprobado no reembolsado, filtrados por fecha de entrega efectiva.</p>
+                        </article>
+                        <article class="card">
+                            <h3>Total de pedidos</h3>
+                            <p id="total-orders-value" class="report-metric-value">—</p>
+                            <p class="report-metric-note">Todos los pedidos registrados, incluidos cancelados, filtrados por fecha de creación.</p>
+                        </article>
+                    </div>
+                </section>
+            </div>
+        </main>
+    </div>
+
+    <script type="module" src="../js/admin/dashboard.js"></script>
+</body>
+</html>
