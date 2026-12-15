@@ -385,6 +385,72 @@ class CartServiceIntegrationTest {
         assertEquals(500.0, stockOf(sugar.getId()));
     }
 
+    @Test
+    void shouldClearCartPreservingCartRowStockAndOtherClientsCartWhileEnforcingPendingLock() {
+        User owner = createClientWithCart();
+        User otherClient = createClientWithCart();
+
+        Product product = createProduct();
+        ProductVariant activeVariant = createVariant(product, "Mediana", "Chocolate", new BigDecimal("50000.00"));
+        ProductVariant inactiveVariant = createVariant(product, "Grande", "Arequipe", new BigDecimal("65000.00"));
+        Ingredient cocoa = createIngredient(UnitOfMeasure.GRAM, 400.0);
+
+        recipeService.addIngredient(activeVariant.getId(), new RecipeDetailRequestDTO(cocoa.getId(), 50.0));
+        recipeService.addIngredient(inactiveVariant.getId(), new RecipeDetailRequestDTO(cocoa.getId(), 50.0));
+
+        authenticate(otherClient);
+        CartResponseDTO otherCart = cartService.addItem(new AddCartItemRequestDTO(activeVariant.getId(), 1));
+
+        authenticate(owner);
+        cartService.addItem(new AddCartItemRequestDTO(activeVariant.getId(), 2));
+        CartResponseDTO ownerCart = cartService.addItem(new AddCartItemRequestDTO(inactiveVariant.getId(), 1));
+
+        // Deactivate one variant in owner's cart so clearing must work even with unavailable items
+        inactiveVariant.setActive(false);
+        productVariantRepository.saveAndFlush(inactiveVariant);
+
+        // PENDING order blocks clearCart with 409 and preserves all items
+        Order pendingOrder = createPendingOrder(owner);
+        assertThrows(ConflictException.class, () -> cartService.clearCart());
+        Integer itemsWhileLocked = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM cart_items WHERE cart_id = ?", Integer.class, ownerCart.id());
+        assertEquals(2, itemsWhileLocked);
+
+        // Unlock by cancelling PENDING order, then clear owner's cart
+        pendingOrder.setStatus(OrderStatus.CANCELLED);
+        orderRepository.saveAndFlush(pendingOrder);
+
+        CartResponseDTO cleared = cartService.clearCart();
+        assertEquals(ownerCart.id(), cleared.id());
+        assertTrue(cleared.items().isEmpty());
+        assertEquals(new BigDecimal("0.00"), cleared.subtotal());
+        assertFalse(cleared.locked());
+        assertNull(cleared.pendingOrderId());
+        assertFalse(cleared.available());
+
+        Integer ownerItemsAfterClear = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM cart_items WHERE cart_id = ?", Integer.class, ownerCart.id());
+        Integer ownerCartRows = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM carts WHERE id = ?", Integer.class, ownerCart.id());
+        Integer otherItemsAfterClear = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM cart_items WHERE cart_id = ?", Integer.class, otherCart.id());
+        assertEquals(0, ownerItemsAfterClear);
+        assertEquals(1, ownerCartRows);
+        assertEquals(1, otherItemsAfterClear);
+        assertEquals(400.0, stockOf(cocoa.getId()));
+
+        // Clearing an already-empty cart succeeds cleanly
+        CartResponseDTO clearedAgain = cartService.clearCart();
+        assertEquals(ownerCart.id(), clearedAgain.id());
+        assertTrue(clearedAgain.items().isEmpty());
+        assertEquals(new BigDecimal("0.00"), clearedAgain.subtotal());
+        assertFalse(clearedAgain.available());
+
+        // RN-089: PENDING order still blocks clearCart even when cart is already empty
+        createPendingOrder(owner);
+        assertThrows(ConflictException.class, () -> cartService.clearCart());
+    }
+
     private void authenticate(User user) {
         AuthenticatedUser principal = AuthenticatedUser.from(user);
         UsernamePasswordAuthenticationToken auth = new UsernamePasswordAuthenticationToken(

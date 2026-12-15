@@ -541,6 +541,81 @@ class CartServiceTest {
         verify(cartItemRepository, never()).delete(any());
     }
 
+    @Test
+    void shouldClearPopulatedCartIncludingUnavailableItemsWithoutTouchingInventoryOrDeletingCart() {
+        variant2.setActive(false);
+        CartItem item1 = cartItem(50L, cart, variant1, 2);
+        CartItem item2 = cartItem(51L, cart, variant2, 1);
+
+        when(currentUserProvider.getCurrentUserId()).thenReturn(10L);
+        when(cartRepository.findByUserIdForUpdate(10L)).thenReturn(Optional.of(cart));
+        when(orderRepository.findFirstByUserIdAndStatusOrderByIdAsc(10L, OrderStatus.PENDING))
+                .thenReturn(Optional.empty());
+        when(cartItemRepository.findByCartIdOrderByIdAsc(100L)).thenReturn(List.of(item1, item2));
+
+        CartResponseDTO response = cartService.clearCart();
+
+        verify(cartItemRepository).deleteAll(List.of(item1, item2));
+        verify(cartItemRepository).flush();
+        verify(cartRepository, never()).delete(any());
+        verifyNoInteractions(inventoryService);
+        assertNull(item1.getCart());
+        assertNull(item2.getCart());
+        assertTrue(cart.getItems().isEmpty());
+
+        assertEquals(100L, response.id());
+        assertTrue(response.items().isEmpty());
+        assertEquals(new BigDecimal("0.00"), response.subtotal());
+        assertFalse(response.locked());
+        assertNull(response.pendingOrderId());
+        assertFalse(response.available());
+    }
+
+    @Test
+    void shouldClearAlreadyEmptyCartCleanlyWithoutUnnecessaryWrites() {
+        when(currentUserProvider.getCurrentUserId()).thenReturn(10L);
+        when(cartRepository.findByUserIdForUpdate(10L)).thenReturn(Optional.of(cart));
+        when(orderRepository.findFirstByUserIdAndStatusOrderByIdAsc(10L, OrderStatus.PENDING))
+                .thenReturn(Optional.empty());
+        when(cartItemRepository.findByCartIdOrderByIdAsc(100L)).thenReturn(List.of());
+
+        CartResponseDTO response = cartService.clearCart();
+
+        verify(cartItemRepository, never()).deleteAll(any());
+        verify(cartItemRepository, never()).flush();
+        verify(cartRepository, never()).delete(any());
+        verifyNoInteractions(inventoryService);
+
+        assertEquals(100L, response.id());
+        assertTrue(response.items().isEmpty());
+        assertEquals(new BigDecimal("0.00"), response.subtotal());
+        assertFalse(response.locked());
+        assertNull(response.pendingOrderId());
+        assertFalse(response.available());
+    }
+
+    @Test
+    void shouldRejectClearCartWhenPendingOrderLocksCartOrCartMissing() {
+        when(currentUserProvider.getCurrentUserId()).thenReturn(10L);
+        when(cartRepository.findByUserIdForUpdate(10L)).thenReturn(Optional.empty());
+
+        ResourceNotFoundException notFound = assertThrows(ResourceNotFoundException.class, () -> cartService.clearCart());
+        assertEquals("Cart not found", notFound.getMessage());
+        verifyNoInteractions(orderRepository, cartItemRepository, inventoryService);
+
+        Order pendingOrder = new Order();
+        ReflectionTestUtils.setField(pendingOrder, "id", 77L);
+        pendingOrder.setStatus(OrderStatus.PENDING);
+
+        when(cartRepository.findByUserIdForUpdate(10L)).thenReturn(Optional.of(cart));
+        when(orderRepository.findFirstByUserIdAndStatusOrderByIdAsc(10L, OrderStatus.PENDING))
+                .thenReturn(Optional.of(pendingOrder));
+
+        ConflictException conflict = assertThrows(ConflictException.class, () -> cartService.clearCart());
+        assertEquals("Cart cannot be modified while a pending order exists", conflict.getMessage());
+        verifyNoInteractions(cartItemRepository, inventoryService);
+    }
+
     private ProductVariant variant(Long id, Product product, String size, String flavor, BigDecimal price) {
         ProductVariant variant = new ProductVariant();
         ReflectionTestUtils.setField(variant, "id", id);

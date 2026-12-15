@@ -5,11 +5,12 @@ import { appPath, formatCop, isPositiveInteger } from "../common/utils.js";
 import { createProductImage } from "./product-image.js";
 
 const CART_PATH = "/cart";
+const CART_ITEMS_PATH = "/cart/items";
 const AUTH_OPTIONS = { authenticated: true };
 const ESTIMATED_DELIVERY_FEE = 5000;
 const SESSION_EXPIRED = "Tu sesión no es válida o ha expirado. Redirigiendo al inicio de sesión...";
 const byId = (id) => document.getElementById(id);
-const itemPath = (id) => `/cart/items/${encodeURIComponent(String(id))}`;
+const itemPath = (id) => `${CART_ITEMS_PATH}/${encodeURIComponent(String(id))}`;
 const parseMoney = (v) => (v === null || v === undefined || v === "" ? Number.NaN : Number(v));
 const formatPresentation = (item) => [item?.size, item?.flavor].filter(Boolean).join(" · ") || "Presentación estándar";
 const isPositiveLongId = (v) => /^[1-9]\d{0,18}$/u.test(String(v ?? "").trim()) && BigInt(String(v).trim()) <= 9223372036854775807n;
@@ -18,6 +19,7 @@ const workspace = byId("cart-workspace");
 const statusBanner = byId("cart-status");
 const errorBanner = byId("cart-error");
 const itemsList = byId("cart-items-list");
+const clearCartButton = byId("clear-cart");
 let busy = false;
 let redirecting = false;
 let loadedOnce = false;
@@ -130,13 +132,17 @@ function applyCart(cart) {
     const hasItems = items.length > 0;
     const locked = cart?.locked === true;
     const available = cart?.available === true;
+    const canClear = hasItems && !locked;
     const orderRef = isPositiveLongId(cart?.pendingOrderId) ? `el pedido pendiente #${String(cart.pendingOrderId)}` : "un pedido pendiente";
 
     for (const [id, hidden] of [
         ["cart-retry-panel", true], ["cart-locked-banner", !locked], ["cart-availability-banner", !hasItems || locked || available],
         ["cart-empty", hasItems], ["cart-content", !hasItems], ["summary-delivery-row", !hasItems], ["summary-total-row", !hasItems],
-        ["checkout-link", !(hasItems && !locked && available)]
+        ["checkout-link", !(hasItems && !locked && available)], ["clear-cart", !canClear]
     ]) byId(id).hidden = hidden;
+    if (canClear) delete clearCartButton.dataset.keepDisabled;
+    else clearCartButton.dataset.keepDisabled = "true";
+    clearCartButton.disabled = busy || !canClear;
     byId("cart-locked-message").textContent = locked
         ? `Tu carrito está en modo de solo lectura porque tienes ${orderRef}. Mientras exista este pedido no puedes modificar ni eliminar productos.` : "";
     itemsList.replaceChildren();
@@ -254,6 +260,31 @@ function mutateCartItem(item, method, { quantity, inputElement } = {}) {
     });
 }
 
+function clearCart() {
+    if (busy || redirecting || clearCartButton.hidden || clearCartButton.disabled
+        || !window.confirm("¿Seguro que deseas vaciar todos los productos de tu carrito?")) return;
+
+    return runCartAction(async () => {
+        applyCart(await request(CART_ITEMS_PATH, { ...AUTH_OPTIONS, method: "DELETE" }));
+        showBanner(statusBanner, "Tu carrito se vació correctamente.", "success");
+    }, {
+        onError: async (status, error) => {
+            if (status === 409) {
+                await refreshCartAfterConflict((c) => (c?.locked === true
+                    ? "No se pudo vaciar el carrito porque tienes un pedido pendiente. El carrito pasó a modo de solo lectura."
+                    : "No se pudo vaciar el carrito por un conflicto con el estado actual. Se actualizó el carrito."));
+                return;
+            }
+            const messages = {
+                0: error.message,
+                403: "No tienes permiso para vaciar este carrito.",
+                404: "No se encontró tu carrito de compras. Intenta recargar o iniciar sesión nuevamente."
+            };
+            showBanner(errorBanner, messages[status] ?? "No se pudo vaciar tu carrito. Inténtalo más tarde.", "error");
+        }
+    });
+}
+
 renderStoreHeader(byId("store-header"));
 renderStoreFooter(byId("store-footer"));
 
@@ -265,10 +296,12 @@ if (!requireRole("CLIENT")) {
     }
 } else {
     workspace.hidden = false;
+    clearCartButton.dataset.keepDisabled = "true";
     byId("checkout-link").href = appPath("/pages/checkout.html");
     ["retry-catalog-link", "empty-catalog-link", "continue-shopping-link"].forEach((id) => { byId(id).href = appPath("/"); });
     byId("retry-cart").addEventListener("click", () => void loadCart(false));
     byId("empty-reload-cart").addEventListener("click", () => void loadCart(true));
     byId("reload-cart").addEventListener("click", () => void loadCart(true));
+    clearCartButton.addEventListener("click", () => void clearCart());
     void loadCart(false);
 }

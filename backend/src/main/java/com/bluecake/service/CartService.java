@@ -208,6 +208,27 @@ public class CartService {
         return buildCartResponse(cart, remainingItems, null, available);
     }
 
+    /**
+     * Removes all items from the authenticated client's cart while preserving the cart entity,
+     * without requiring items to be available and without affecting ingredient stock.
+     */
+    @Transactional
+    public CartResponseDTO clearCart() {
+        Long userId = currentUserProvider.getCurrentUserId();
+        Cart cart = lockCartAndEnsureUnlocked(userId);
+
+        List<CartItem> existingItems = cartItemRepository.findByCartIdOrderByIdAsc(cart.getId());
+        if (!existingItems.isEmpty()) {
+            for (CartItem item : existingItems) {
+                cart.removeItem(item);
+            }
+            cartItemRepository.deleteAll(existingItems);
+            cartItemRepository.flush();
+        }
+
+        return buildCartResponse(cart, List.of(), null, false);
+    }
+
     private Cart lockCartAndEnsureUnlocked(Long userId) {
         Cart cart = cartRepository.findByUserIdForUpdate(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("Cart not found"));
