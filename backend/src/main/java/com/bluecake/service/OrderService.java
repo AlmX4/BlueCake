@@ -9,14 +9,17 @@ import com.bluecake.entity.Cart;
 import com.bluecake.entity.CartItem;
 import com.bluecake.entity.Order;
 import com.bluecake.entity.OrderItem;
+import com.bluecake.entity.Payment;
 import com.bluecake.entity.ProductVariant;
 import com.bluecake.enums.OrderStatus;
+import com.bluecake.enums.PaymentStatus;
 import com.bluecake.exception.BadRequestException;
 import com.bluecake.exception.ConflictException;
 import com.bluecake.exception.ResourceNotFoundException;
 import com.bluecake.repository.CartItemRepository;
 import com.bluecake.repository.CartRepository;
 import com.bluecake.repository.OrderRepository;
+import com.bluecake.repository.PaymentRepository;
 import com.bluecake.security.CurrentUserProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -38,16 +41,18 @@ public class OrderService {
     private final CartRepository cartRepository;
     private final CartItemRepository cartItemRepository;
     private final OrderRepository orderRepository;
+    private final PaymentRepository paymentRepository;
     private final AddressService addressService;
     private final InventoryService inventoryService;
     private final CurrentUserProvider currentUserProvider;
 
     public OrderService(CartRepository cartRepository, CartItemRepository cartItemRepository,
-                        OrderRepository orderRepository, AddressService addressService,
+                        OrderRepository orderRepository, PaymentRepository paymentRepository, AddressService addressService,
                         InventoryService inventoryService, CurrentUserProvider currentUserProvider) {
         this.cartRepository = cartRepository;
         this.cartItemRepository = cartItemRepository;
         this.orderRepository = orderRepository;
+        this.paymentRepository = paymentRepository;
         this.addressService = addressService;
         this.inventoryService = inventoryService;
         this.currentUserProvider = currentUserProvider;
@@ -142,6 +147,44 @@ public class OrderService {
                 .orElseThrow(() -> new ResourceNotFoundException("Order not found"));
         currentUserProvider.assertOwner(order.getUser().getId());
         return toResponse(order);
+    }
+
+    @Transactional
+    public OrderResponseDTO cancelOrder(Long id) {
+        Order order = orderRepository.findByIdForUpdate(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Order not found"));
+        currentUserProvider.assertOwnerOrAdmin(order.getUser().getId());
+
+        OrderStatus status = order.getStatus();
+        if (status != OrderStatus.PENDING && status != OrderStatus.CONFIRMED) {
+            throw new ConflictException("Only pending or confirmed orders can be cancelled");
+        }
+
+        LocalDateTime cancelledAt = LocalDateTime.now(AddressService.BOGOTA_ZONE).truncatedTo(ChronoUnit.SECONDS);
+        if (status == OrderStatus.CONFIRMED) {
+            Payment payment = findPaymentToRefund(order);
+            inventoryService.restoreForCancelledOrder(order, cancelledAt);
+            payment.setStatus(PaymentStatus.REFUNDED);
+            payment.setRefundedAt(cancelledAt);
+        }
+
+        // PENDING orders reserved no stock. Changing their status releases the cart.
+        order.setStatus(OrderStatus.CANCELLED);
+        order.setCancelledAt(cancelledAt);
+        return toResponse(order);
+    }
+
+    private Payment findPaymentToRefund(Order order) {
+        List<Payment> approvedPayments = paymentRepository.findByOrderIdAndStatus(order.getId(), PaymentStatus.APPROVED);
+        if (approvedPayments.size() != 1) {
+            throw new ConflictException("Confirmed order must have exactly one approved payment");
+        }
+
+        Payment payment = approvedPayments.getFirst();
+        if (payment.getRefundedAt() != null || order.getTotal().compareTo(payment.getAmount()) != 0) {
+            throw new ConflictException("Approved payment does not match the order total or was already refunded");
+        }
+        return payment;
     }
 
     /**
