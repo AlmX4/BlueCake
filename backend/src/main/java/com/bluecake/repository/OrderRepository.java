@@ -14,6 +14,8 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
 
     Optional<Order> findFirstByUserIdAndStatusOrderByIdAsc(Long userId, OrderStatus status);
 
+    List<Order> findByUserIdOrderByCreatedAtDescIdDesc(Long userId);
+
     @Query("""
             SELECT o FROM Order o
             WHERE (:status IS NULL OR o.status = :status)

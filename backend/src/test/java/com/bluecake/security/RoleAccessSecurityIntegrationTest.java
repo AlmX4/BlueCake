@@ -468,11 +468,6 @@ class RoleAccessSecurityIntegrationTest {
             return Map.of("route", "non-public-product-extra-" + id);
         }
 
-        @GetMapping("/api/orders")
-        Map<String, Object> clientOrders() {
-            return Map.of("route", "client-orders");
-        }
-
         @PostMapping("/api/orders/{orderId}/payments")
         Map<String, Object> clientOrderPayments(@PathVariable Long orderId) {
             return Map.of("route", "client-order-payments-" + orderId);
