@@ -12,7 +12,7 @@
     <header id="store-header"></header>
     <main class="store-main">
         <h1>Mi carrito</h1>
-        <p class="auth-subtitle">Consulta los postres seleccionados, ajusta las cantidades y verifica la disponibilidad antes de pasar al checkout.</p>
+        <p class="auth-subtitle">Consulta los postres seleccionados, ajusta las cantidades y verifica la disponibilidad antes de realizar tu pedido.</p>
         <noscript><p class="message message--error">Activa JavaScript para consultar y modificar tu carrito de compras en BlueCake.</p></noscript>
 
         <section id="access-error" class="card" aria-labelledby="access-error-title" hidden>
@@ -31,15 +31,12 @@
             <section id="cart-locked-banner" class="card cart-banner cart-banner--warning" aria-labelledby="cart-locked-title" hidden>
                 <h2 id="cart-locked-title">Carrito en modo de solo lectura</h2>
                 <p id="cart-locked-message" class="message message--warning"></p>
-                <div class="cart-actions">
-                    <a id="pending-order-link" class="button" href="order-detail.html" hidden>Ver pedido pendiente</a>
-                </div>
             </section>
 
             <section id="cart-availability-banner" class="card cart-banner cart-banner--warning" aria-labelledby="cart-availability-title" hidden>
                 <h2 id="cart-availability-title">Disponibilidad insuficiente</h2>
                 <p id="cart-availability-message" class="message message--warning">
-                    Algunos postres de tu carrito ya no están disponibles o superan la disponibilidad acumulada de ingredientes. Ajusta las cantidades o elimina elementos para poder continuar al checkout.
+                    Algunos postres de tu carrito ya no están disponibles o superan la disponibilidad acumulada de ingredientes. Ajusta las cantidades o elimina elementos para poder realizar tu pedido.
                 </p>
             </section>
 
@@ -86,7 +83,6 @@
                     <p class="form-hint">El valor del domicilio en Cúcuta y el total mostrados son estimados hasta confirmar tu pedido.</p>
                     <p id="summary-availability" class="message" role="status" aria-live="polite"></p>
                     <div class="cart-summary-actions">
-                        <a id="checkout-link" class="button" href="checkout.html" hidden>Continuar al checkout</a>
                         <a id="continue-shopping-link" class="button button--secondary" href="../index.html">Seguir comprando</a>
                         <button id="reload-cart" class="button button--secondary" type="button">Recargar carrito</button>
                     </div>

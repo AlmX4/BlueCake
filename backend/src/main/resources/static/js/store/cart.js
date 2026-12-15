@@ -5,72 +5,42 @@ import { appPath, formatCop, isPositiveInteger } from "../common/utils.js";
 import { createProductImage } from "./product-image.js";
 
 const CART_PATH = "/cart";
-const CART_ITEMS_PATH = "/cart/items";
 const AUTH_OPTIONS = { authenticated: true };
 const ESTIMATED_DELIVERY_FEE = 5000;
-
+const SESSION_EXPIRED = "Tu sesión no es válida o ha expirado. Redirigiendo al inicio de sesión...";
 const byId = (id) => document.getElementById(id);
-const cartItemPath = (id) => `${CART_ITEMS_PATH}/${encodeURIComponent(String(id))}`;
+const itemPath = (id) => `/cart/items/${encodeURIComponent(String(id))}`;
+const parseMoney = (v) => (v === null || v === undefined || v === "" ? Number.NaN : Number(v));
+const formatPresentation = (item) => [item?.size, item?.flavor].filter(Boolean).join(" · ") || "Presentación estándar";
+const isPositiveLongId = (v) => /^[1-9]\d{0,18}$/u.test(String(v ?? "").trim()) && BigInt(String(v).trim()) <= 9223372036854775807n;
 
 const workspace = byId("cart-workspace");
 const statusBanner = byId("cart-status");
 const errorBanner = byId("cart-error");
-const lockedBanner = byId("cart-locked-banner");
-const lockedMessage = byId("cart-locked-message");
-const pendingOrderLink = byId("pending-order-link");
-const availabilityBanner = byId("cart-availability-banner");
-const retryPanel = byId("cart-retry-panel");
-const retryButton = byId("retry-cart");
-const retryCatalogLink = byId("retry-catalog-link");
-const emptyState = byId("cart-empty");
-const emptyCatalogLink = byId("empty-catalog-link");
-const emptyReloadButton = byId("empty-reload-cart");
-const cartContent = byId("cart-content");
 const itemsList = byId("cart-items-list");
-const summarySubtotal = byId("summary-subtotal");
-const summaryDeliveryRow = byId("summary-delivery-row");
-const summaryDelivery = byId("summary-delivery");
-const summaryTotalRow = byId("summary-total-row");
-const summaryTotal = byId("summary-total");
-const summaryAvailability = byId("summary-availability");
-const checkoutLink = byId("checkout-link");
-const continueShoppingLink = byId("continue-shopping-link");
-const reloadButton = byId("reload-cart");
-
 let busy = false;
 let redirecting = false;
 let loadedOnce = false;
 
-function isPositiveLongId(value) {
-    const text = String(value ?? "").trim();
-    return /^[1-9]\d{0,18}$/u.test(text) && BigInt(text) <= 9223372036854775807n;
+function el(tag, props = {}, ...children) {
+    const node = document.createElement(tag);
+    for (const [key, value] of Object.entries(props)) {
+        if (value === undefined || value === null) continue;
+        if (key.startsWith("aria-") || key === "inputmode") node.setAttribute(key, String(value));
+        else if (key === "dataset") Object.assign(node.dataset, value);
+        else node[key] = value;
+    }
+    node.append(...children);
+    return node;
 }
 
-function parseMoney(value) {
-    if (value === null || value === undefined || value === "") {
-        return Number.NaN;
-    }
-    return Number(value);
-}
-
-function formatPresentation(item) {
-    const size = item?.size ?? "";
-    const flavor = item?.flavor ?? "";
-    if (size && flavor) {
-        return `${size} · ${flavor}`;
-    }
-    return size || flavor || "Presentación estándar";
-}
+const secBtn = (cls, text, ariaLabel, props = {}) => el("button", {
+    className: `button button--secondary ${cls}`, type: "button", textContent: text, "aria-label": ariaLabel, ...props
+});
 
 function clearFeedback() {
-    for (const input of itemsList.querySelectorAll("input[aria-invalid='true']")) {
-        input.removeAttribute("aria-invalid");
-    }
-    for (const banner of [statusBanner, errorBanner]) {
-        banner.hidden = true;
-        banner.textContent = "";
-        banner.className = "message";
-    }
+    itemsList.querySelectorAll("input[aria-invalid='true']").forEach((input) => input.removeAttribute("aria-invalid"));
+    [statusBanner, errorBanner].forEach((b) => { b.hidden = true; b.textContent = ""; b.className = "message"; });
 }
 
 function showBanner(banner, text, type = "") {
@@ -83,460 +53,204 @@ function showBanner(banner, text, type = "") {
 function setBusy(value) {
     busy = value;
     workspace.setAttribute("aria-busy", String(value));
-    for (const control of workspace.querySelectorAll("button, input")) {
-        control.disabled = value || control.dataset.keepDisabled === "true";
-    }
+    workspace.querySelectorAll("button, input").forEach((c) => { c.disabled = value || c.dataset.keepDisabled === "true"; });
 }
 
-function createPriceDetail(label, value, isHighlight = false) {
-    const wrapper = document.createElement("div");
-    wrapper.className = isHighlight ? "cart-item__price cart-item__price--subtotal" : "cart-item__price";
-
-    const dt = document.createElement("dt");
-    dt.textContent = label;
-
-    const dd = document.createElement("dd");
-    dd.textContent = value;
-
-    wrapper.append(dt, dd);
-    return wrapper;
-}
-
-function createQuantityControls(item, productName, presentation) {
-    const controls = document.createElement("div");
-    controls.className = "cart-item__controls";
-
-    const form = document.createElement("form");
-    form.className = "cart-item__quantity-form";
-    form.method = "post";
-    form.noValidate = true;
-
+function createQuantityControls(item, itemLabel) {
     const inputId = `cart-item-quantity-${item.id}`;
-    const label = document.createElement("label");
-    label.className = "cart-item__quantity-label";
-    label.htmlFor = inputId;
-    label.textContent = "Cantidad";
-
-    const stepper = document.createElement("div");
-    stepper.className = "cart-stepper";
-
-    const decreaseButton = document.createElement("button");
-    decreaseButton.className = "button button--secondary cart-stepper__button";
-    decreaseButton.type = "button";
-    decreaseButton.textContent = "−";
-    decreaseButton.setAttribute("aria-label", `Disminuir cantidad de ${productName} (${presentation})`);
     const minReached = Number(item.quantity) <= 1;
-    if (minReached) {
-        decreaseButton.dataset.keepDisabled = "true";
-    }
-    decreaseButton.disabled = busy || minReached;
-
-    const quantityInput = document.createElement("input");
-    quantityInput.id = inputId;
-    quantityInput.className = "cart-stepper__input";
-    quantityInput.name = "quantity";
-    quantityInput.type = "number";
-    quantityInput.min = "1";
-    quantityInput.step = "1";
-    quantityInput.inputMode = "numeric";
-    quantityInput.required = true;
-    quantityInput.value = String(item.quantity);
-    quantityInput.disabled = busy;
-    quantityInput.addEventListener("input", () => {
-        quantityInput.removeAttribute("aria-invalid");
+    const input = el("input", {
+        id: inputId, className: "cart-stepper__input", name: "quantity", type: "number",
+        min: "1", step: "1", inputmode: "numeric", required: true, value: String(item.quantity), disabled: busy
     });
+    input.addEventListener("input", () => input.removeAttribute("aria-invalid"));
 
-    const increaseButton = document.createElement("button");
-    increaseButton.className = "button button--secondary cart-stepper__button";
-    increaseButton.type = "button";
-    increaseButton.textContent = "+";
-    increaseButton.setAttribute("aria-label", `Aumentar cantidad de ${productName} (${presentation})`);
-    increaseButton.disabled = busy;
+    const stepButton = (text, action, delta, disabled) => {
+        const btn = secBtn("cart-stepper__button", text, `${action} cantidad de ${itemLabel}`, {
+            dataset: delta < 0 && minReached ? { keepDisabled: "true" } : undefined, disabled
+        });
+        btn.addEventListener("click", () => {
+            if (busy || redirecting) return;
+            const next = Number(item.quantity) + delta;
+            if (isPositiveInteger(String(next))) void mutateCartItem(item, "PUT", { quantity: next, inputElement: input });
+            else if (delta > 0) showBanner(errorBanner, "La cantidad supera el límite permitido.", "error");
+        });
+        return btn;
+    };
 
-    decreaseButton.addEventListener("click", () => {
-        if (busy || redirecting) {
-            return;
-        }
-        const nextQuantity = Number(item.quantity) - 1;
-        if (!isPositiveInteger(String(nextQuantity))) {
-            return;
-        }
-        void updateItemQuantity(item, nextQuantity, quantityInput);
-    });
-
-    increaseButton.addEventListener("click", () => {
-        if (busy || redirecting) {
-            return;
-        }
-        const nextQuantity = Number(item.quantity) + 1;
-        if (!isPositiveInteger(String(nextQuantity))) {
-            showBanner(errorBanner, "La cantidad supera el límite permitido.", "error");
-            return;
-        }
-        void updateItemQuantity(item, nextQuantity, quantityInput);
-    });
-
-    stepper.append(decreaseButton, quantityInput, increaseButton);
-
-    const updateButton = document.createElement("button");
-    updateButton.className = "button button--secondary cart-item__update";
-    updateButton.type = "submit";
-    updateButton.textContent = "Actualizar";
-    updateButton.setAttribute("aria-label", `Actualizar cantidad de ${productName} (${presentation})`);
-    updateButton.disabled = true;
-
-    form.append(label, stepper, updateButton);
-
+    const updateButton = secBtn("cart-item__update", "Actualizar", `Actualizar cantidad de ${itemLabel}`, { type: "submit", disabled: true });
+    const form = el("form", { className: "cart-item__quantity-form", method: "post", noValidate: true },
+        el("label", { className: "cart-item__quantity-label", htmlFor: inputId, textContent: "Cantidad" }),
+        el("div", { className: "cart-stepper" }, stepButton("−", "Disminuir", -1, busy || minReached), input, stepButton("+", "Aumentar", 1, busy)),
+        updateButton);
     form.addEventListener("submit", (event) => {
         event.preventDefault();
-        if (busy || redirecting || updateButton.disabled) {
-            return;
-        }
-        const rawValue = quantityInput.value.trim();
-        if (!isPositiveInteger(rawValue)) {
+        if (busy || redirecting || updateButton.disabled) return;
+        const raw = input.value.trim();
+        if (!isPositiveInteger(raw)) {
             showBanner(errorBanner, "Ingresa una cantidad entera positiva válida.", "error");
-            quantityInput.setAttribute("aria-invalid", "true");
-            quantityInput.focus();
+            input.setAttribute("aria-invalid", "true");
+            input.focus();
             return;
         }
-        quantityInput.removeAttribute("aria-invalid");
-        void updateItemQuantity(item, Number(rawValue), quantityInput);
+        input.removeAttribute("aria-invalid");
+        void mutateCartItem(item, "PUT", { quantity: Number(raw), inputElement: input });
     });
-
-    // Enable submit only after attaching the submit listener (no-JS safety guardrail).
     updateButton.disabled = busy;
 
-    const deleteButton = document.createElement("button");
-    deleteButton.className = "button button--secondary cart-item__delete";
-    deleteButton.type = "button";
-    deleteButton.textContent = "Eliminar";
-    deleteButton.setAttribute("aria-label", `Eliminar ${productName} (${presentation}) del carrito`);
-    deleteButton.disabled = busy;
-    deleteButton.addEventListener("click", () => {
-        if (busy || redirecting) {
-            return;
-        }
-        void deleteCartItem(item);
-    });
-
-    controls.append(form, deleteButton);
-    return controls;
+    const deleteButton = secBtn("cart-item__delete", "Eliminar", `Eliminar ${itemLabel} del carrito`, { disabled: busy });
+    deleteButton.addEventListener("click", () => { if (!busy && !redirecting) void mutateCartItem(item, "DELETE"); });
+    return el("div", { className: "cart-item__controls" }, form, deleteButton);
 }
 
 function createCartItemElement(item, locked) {
     const productName = item.productName || "Postre";
     const presentation = formatPresentation(item);
+    const price = (label, amount, highlight = false) => el("div",
+        { className: highlight ? "cart-item__price cart-item__price--subtotal" : "cart-item__price" },
+        el("dt", { textContent: label }), el("dd", { textContent: formatCop(parseMoney(amount)) }));
+    const qtySection = locked
+        ? el("p", { className: "cart-item__readonly-qty", textContent: `Cantidad (solo lectura): ${item.quantity} ${Number(item.quantity) === 1 ? "unidad" : "unidades"}` })
+        : createQuantityControls(item, `${productName} (${presentation})`);
 
-    const listItem = document.createElement("li");
-    listItem.className = "cart-items-list__entry";
-
-    const card = document.createElement("article");
-    card.className = "card cart-item";
-
-    const imageBox = document.createElement("div");
-    imageBox.className = "cart-item__image";
-    imageBox.append(createProductImage({ name: productName, imageUrl: item.imageUrl }));
-
-    const body = document.createElement("div");
-    body.className = "cart-item__body";
-
-    const header = document.createElement("div");
-    header.className = "cart-item__header";
-
-    const title = document.createElement("h3");
-    title.className = "cart-item__title";
-    title.textContent = productName;
-
-    const variantText = document.createElement("p");
-    variantText.className = "cart-item__presentation";
-    variantText.textContent = presentation;
-
-    header.append(title, variantText);
-
-    const pricing = document.createElement("dl");
-    pricing.className = "cart-item__pricing";
-    pricing.append(
-        createPriceDetail("Precio unitario", formatCop(parseMoney(item.unitPrice))),
-        createPriceDetail("Subtotal", formatCop(parseMoney(item.subtotal)), true)
-    );
-
-    body.append(header, pricing);
-
-    if (locked) {
-        const readOnlyQty = document.createElement("p");
-        readOnlyQty.className = "cart-item__readonly-qty";
-        const quantityNumber = Number(item.quantity);
-        const unitWord = quantityNumber === 1 ? "unidad" : "unidades";
-        readOnlyQty.textContent = `Cantidad (solo lectura): ${item.quantity} ${unitWord}`;
-        body.append(readOnlyQty);
-    } else {
-        body.append(createQuantityControls(item, productName, presentation));
-    }
-
-    card.append(imageBox, body);
-    listItem.append(card);
-    return listItem;
+    return el("li", { className: "cart-items-list__entry" },
+        el("article", { className: "card cart-item" },
+            el("div", { className: "cart-item__image" }, createProductImage({ name: productName, imageUrl: item.imageUrl })),
+            el("div", { className: "cart-item__body" },
+                el("div", { className: "cart-item__header" },
+                    el("h3", { className: "cart-item__title", textContent: productName }),
+                    el("p", { className: "cart-item__presentation", textContent: presentation })),
+                el("dl", { className: "cart-item__pricing" }, price("Precio unitario", item.unitPrice), price("Subtotal", item.subtotal, true)),
+                qtySection)));
 }
 
-function renderLockedBanner(cart) {
-    const locked = cart?.locked === true;
-    lockedBanner.hidden = !locked;
-    if (!locked) {
-        lockedMessage.textContent = "";
-        pendingOrderLink.hidden = true;
-        return;
-    }
-
-    if (isPositiveLongId(cart.pendingOrderId)) {
-        const orderIdText = String(cart.pendingOrderId);
-        lockedMessage.textContent = `Tu carrito está en modo de solo lectura porque tienes el pedido pendiente #${orderIdText}. Mientras exista este pedido no puedes modificar ni eliminar productos.`;
-        pendingOrderLink.href = appPath(`/pages/order-detail.html?id=${encodeURIComponent(orderIdText)}`);
-        pendingOrderLink.hidden = false;
-    } else {
-        lockedMessage.textContent = "Tu carrito está en modo de solo lectura porque tienes un pedido pendiente. Mientras exista este pedido no puedes modificar ni eliminar productos.";
-        pendingOrderLink.hidden = true;
-    }
-}
-
-function renderCart(cart) {
+function applyCart(cart) {
+    loadedOnce = true;
     const items = Array.isArray(cart?.items) ? cart.items : [];
     const hasItems = items.length > 0;
     const locked = cart?.locked === true;
     const available = cart?.available === true;
+    const orderRef = isPositiveLongId(cart?.pendingOrderId) ? `el pedido pendiente #${String(cart.pendingOrderId)}` : "un pedido pendiente";
 
-    retryPanel.hidden = true;
-    renderLockedBanner(cart);
-
-    availabilityBanner.hidden = !hasItems || locked || available;
-    emptyState.hidden = hasItems;
-    cartContent.hidden = !hasItems;
-
+    for (const [id, hidden] of [
+        ["cart-retry-panel", true], ["cart-locked-banner", !locked], ["cart-availability-banner", !hasItems || locked || available],
+        ["cart-empty", hasItems], ["cart-content", !hasItems], ["summary-delivery-row", !hasItems], ["summary-total-row", !hasItems]
+    ]) byId(id).hidden = hidden;
+    byId("cart-locked-message").textContent = locked
+        ? `Tu carrito está en modo de solo lectura porque tienes ${orderRef}. Mientras exista este pedido no puedes modificar ni eliminar productos.` : "";
     itemsList.replaceChildren();
+
+    const summaryAvailability = byId("summary-availability");
     if (!hasItems) {
-        checkoutLink.hidden = true;
-        summarySubtotal.textContent = formatCop(0);
-        summaryDeliveryRow.hidden = true;
-        summaryTotalRow.hidden = true;
+        byId("summary-subtotal").textContent = formatCop(0);
         summaryAvailability.textContent = "";
         summaryAvailability.className = "message";
         return;
     }
 
-    for (const item of items) {
-        itemsList.append(createCartItemElement(item, locked));
-    }
-
+    items.forEach((item) => itemsList.append(createCartItemElement(item, locked)));
     const subtotalValue = parseMoney(cart.subtotal);
-    summarySubtotal.textContent = formatCop(subtotalValue);
-    summaryDeliveryRow.hidden = false;
-    summaryDelivery.textContent = formatCop(ESTIMATED_DELIVERY_FEE);
-    summaryTotalRow.hidden = false;
-    summaryTotal.textContent = formatCop(
-        Number.isFinite(subtotalValue) ? subtotalValue + ESTIMATED_DELIVERY_FEE : Number.NaN
-    );
+    byId("summary-subtotal").textContent = formatCop(subtotalValue);
+    byId("summary-delivery").textContent = formatCop(ESTIMATED_DELIVERY_FEE);
+    byId("summary-total").textContent = formatCop(Number.isFinite(subtotalValue) ? subtotalValue + ESTIMATED_DELIVERY_FEE : Number.NaN);
 
-    if (locked) {
-        summaryAvailability.textContent = "Carrito bloqueado por un pedido pendiente. Resuelve el pedido actual antes de crear otro.";
-        summaryAvailability.className = "message message--warning";
-        checkoutLink.hidden = true;
-    } else if (!available) {
-        summaryAvailability.textContent = "No disponible para realizar pedido. Ajusta cantidades o elimina productos no disponibles.";
-        summaryAvailability.className = "message message--warning";
-        checkoutLink.hidden = true;
-    } else {
-        summaryAvailability.textContent = "Disponible para realizar pedido.";
-        summaryAvailability.className = "message message--success";
-        checkoutLink.href = appPath("/pages/checkout.html");
-        checkoutLink.hidden = false;
-    }
+    const [text, type] = locked
+        ? ["Carrito bloqueado por un pedido pendiente. Resuelve el pedido actual antes de crear otro.", "warning"]
+        : !available
+            ? ["No disponible para realizar pedido. Ajusta cantidades o elimina productos no disponibles.", "warning"]
+            : ["Disponible para realizar pedido.", "success"];
+    summaryAvailability.textContent = text;
+    summaryAvailability.className = `message message--${type}`;
 }
 
-async function fetchCart() {
-    return request(CART_PATH, AUTH_OPTIONS);
+function handleUnauthorized() {
+    redirecting = true;
+    showBanner(errorBanner, SESSION_EXPIRED, "error");
 }
 
 async function refreshCartAfterConflict(buildMessage) {
     try {
-        const refreshed = await fetchCart();
-        loadedOnce = true;
-        renderCart(refreshed);
+        const refreshed = await request(CART_PATH, AUTH_OPTIONS);
+        applyCart(refreshed);
         showBanner(errorBanner, buildMessage(refreshed), "warning");
-    } catch (refreshError) {
-        if (refreshError instanceof ApiError && refreshError.status === 401) {
-            redirecting = true;
-            showBanner(errorBanner, "Tu sesión no es válida o ha expirado. Redirigiendo al inicio de sesión...", "error");
-            return;
-        }
-        showBanner(
-            errorBanner,
-            "El estado del carrito cambió y no se pudo recargar automáticamente. Usa «Recargar carrito» para actualizar.",
-            "warning"
-        );
+    } catch (error) {
+        if (error instanceof ApiError && error.status === 401) handleUnauthorized();
+        else showBanner(errorBanner, "El estado del carrito cambió y no se pudo recargar automáticamente. Usa «Recargar carrito» para actualizar.", "warning");
     }
 }
 
-async function loadCart(isManualReload = false) {
-    if (busy || redirecting) {
-        return;
-    }
+async function runCartAction(action, { statusMessage, onError, afterFinally } = {}) {
+    if (busy || redirecting) return;
     clearFeedback();
-    if (!loadedOnce) {
-        retryPanel.hidden = true;
-    }
-    showBanner(statusBanner, isManualReload ? "Actualizando tu carrito..." : "Cargando tu carrito...");
+    if (statusMessage) showBanner(statusBanner, statusMessage);
     setBusy(true);
     try {
-        const cart = await fetchCart();
-        loadedOnce = true;
-        renderCart(cart);
-        if (isManualReload) {
-            showBanner(statusBanner, "Carrito actualizado.", "success");
-        } else {
-            clearFeedback();
-        }
+        await action();
     } catch (error) {
         const status = error instanceof ApiError ? error.status : null;
-        if (status === 401) {
-            redirecting = true;
-            showBanner(errorBanner, "Tu sesión no es válida o ha expirado. Redirigiendo al inicio de sesión...", "error");
-            return;
-        }
-        if (!loadedOnce) {
-            cartContent.hidden = true;
-            emptyState.hidden = true;
-            lockedBanner.hidden = true;
-            availabilityBanner.hidden = true;
-            retryPanel.hidden = false;
-        }
-        if (status === 0) {
-            showBanner(errorBanner, error.message, "error");
-        } else if (status === 403) {
-            showBanner(errorBanner, "No tienes permiso para consultar este carrito.", "error");
-        } else if (status === 404) {
-            showBanner(errorBanner, "No se encontró tu carrito de compras. Intenta recargar o iniciar sesión nuevamente.", "error");
-        } else if (status === 409) {
-            showBanner(errorBanner, "El carrito presentó un conflicto temporal. Intenta recargar.", "warning");
-        } else {
-            showBanner(errorBanner, "No se pudo cargar tu carrito. Inténtalo de nuevo más tarde.", "error");
-        }
+        if (status === 401) { handleUnauthorized(); return; }
+        await onError(status, error);
     } finally {
-        if (!redirecting) {
-            setBusy(false);
-        }
+        if (!redirecting) { setBusy(false); afterFinally?.(); }
     }
 }
 
-async function updateItemQuantity(item, newQuantity, inputElement) {
-    if (busy || redirecting) {
-        return;
-    }
-    clearFeedback();
-    setBusy(true);
-    const productName = item.productName || "Postre";
-    const presentation = formatPresentation(item);
-    let focusInvalidInput = false;
-
-    try {
-        const updatedCart = await request(cartItemPath(item.id), {
-            ...AUTH_OPTIONS,
-            method: "PUT",
-            body: { quantity: newQuantity }
-        });
-        loadedOnce = true;
-        renderCart(updatedCart);
-        showBanner(
-            statusBanner,
-            `Cantidad de ${productName} (${presentation}) actualizada a ${newQuantity}.`,
-            "success"
-        );
-    } catch (error) {
-        const status = error instanceof ApiError ? error.status : null;
-        if (status === 401) {
-            redirecting = true;
-            showBanner(errorBanner, "Tu sesión no es válida o ha expirado. Redirigiendo al inicio de sesión...", "error");
-            return;
-        }
-        if (status === 400) {
-            showBanner(errorBanner, "La cantidad ingresada no es válida. Debe ser un número entero positivo.", "error");
-            if (inputElement) {
-                inputElement.setAttribute("aria-invalid", "true");
-                focusInvalidInput = true;
+function loadCart(isManualReload = false) {
+    if (!loadedOnce) byId("cart-retry-panel").hidden = true;
+    return runCartAction(async () => {
+        applyCart(await request(CART_PATH, AUTH_OPTIONS));
+        if (isManualReload) showBanner(statusBanner, "Carrito actualizado.", "success");
+        else clearFeedback();
+    }, {
+        statusMessage: isManualReload ? "Actualizando tu carrito..." : "Cargando tu carrito...",
+        onError: (status, error) => {
+            if (!loadedOnce) {
+                ["cart-content", "cart-empty", "cart-locked-banner", "cart-availability-banner"].forEach((id) => { byId(id).hidden = true; });
+                byId("cart-retry-panel").hidden = false;
             }
-        } else if (status === 403) {
-            showBanner(errorBanner, "No tienes permiso para modificar este elemento del carrito.", "error");
-        } else if (status === 404) {
-            await refreshCartAfterConflict(
-                () => "El producto seleccionado ya no está en tu carrito. Se actualizó la vista del carrito."
-            );
-        } else if (status === 409) {
-            await refreshCartAfterConflict((refreshed) => (
-                refreshed?.locked === true
-                    ? "No se pudo actualizar la cantidad porque tienes un pedido pendiente. El carrito pasó a modo de solo lectura."
-                    : "No se pudo actualizar la cantidad. Verifica la disponibilidad acumulada de ingredientes y que la presentación siga disponible. Se actualizó el carrito."
-            ));
-        } else if (status === 0) {
-            showBanner(errorBanner, error.message, "error");
-        } else {
-            showBanner(errorBanner, "No se pudo actualizar la cantidad. Inténtalo más tarde.", "error");
+            const messages = {
+                0: [error.message, "error"],
+                403: ["No tienes permiso para consultar este carrito.", "error"],
+                404: ["No se encontró tu carrito de compras. Intenta recargar o iniciar sesión nuevamente.", "error"],
+                409: ["El carrito presentó un conflicto temporal. Intenta recargar.", "warning"]
+            };
+            showBanner(errorBanner, ...(messages[status] ?? ["No se pudo cargar tu carrito. Inténtalo de nuevo más tarde.", "error"]));
         }
-    } finally {
-        if (!redirecting) {
-            setBusy(false);
-            if (focusInvalidInput && inputElement && inputElement.isConnected && !inputElement.disabled) {
-                inputElement.focus();
-            }
-        }
-    }
+    });
 }
 
-async function deleteCartItem(item) {
-    if (busy || redirecting) {
-        return;
-    }
-    clearFeedback();
-    setBusy(true);
-    const productName = item.productName || "Postre";
-    const presentation = formatPresentation(item);
+function mutateCartItem(item, method, { quantity, inputElement } = {}) {
+    const isUpdate = method === "PUT";
+    const verb = isUpdate ? "actualizar" : "eliminar";
+    const label = `${item.productName || "Postre"} (${formatPresentation(item)})`;
+    let focusInvalid = false;
 
-    try {
-        const updatedCart = await request(cartItemPath(item.id), {
-            ...AUTH_OPTIONS,
-            method: "DELETE"
-        });
-        loadedOnce = true;
-        renderCart(updatedCart);
-        showBanner(statusBanner, `${productName} (${presentation}) eliminado del carrito.`, "success");
-    } catch (error) {
-        const status = error instanceof ApiError ? error.status : null;
-        if (status === 401) {
-            redirecting = true;
-            showBanner(errorBanner, "Tu sesión no es válida o ha expirado. Redirigiendo al inicio de sesión...", "error");
-            return;
-        }
-        if (status === 400) {
-            showBanner(errorBanner, "La solicitud para eliminar el producto no es válida.", "error");
-        } else if (status === 403) {
-            showBanner(errorBanner, "No tienes permiso para eliminar este elemento del carrito.", "error");
-        } else if (status === 404) {
-            await refreshCartAfterConflict(
-                () => "El producto seleccionado ya no está en tu carrito. Se actualizó la vista del carrito."
-            );
-        } else if (status === 409) {
-            await refreshCartAfterConflict((refreshed) => (
-                refreshed?.locked === true
-                    ? "No se pudo eliminar el producto porque tienes un pedido pendiente. El carrito pasó a modo de solo lectura."
-                    : "No se pudo eliminar el producto por un conflicto con el estado actual. Se actualizó el carrito."
-            ));
-        } else if (status === 0) {
-            showBanner(errorBanner, error.message, "error");
-        } else {
-            showBanner(errorBanner, "No se pudo eliminar el producto del carrito. Inténtalo más tarde.", "error");
-        }
-    } finally {
-        if (!redirecting) {
-            setBusy(false);
-        }
-    }
+    return runCartAction(async () => {
+        applyCart(await request(itemPath(item.id), { ...AUTH_OPTIONS, method, body: isUpdate ? { quantity } : undefined }));
+        showBanner(statusBanner, isUpdate ? `Cantidad de ${label} actualizada a ${quantity}.` : `${label} eliminado del carrito.`, "success");
+    }, {
+        onError: async (status, error) => {
+            if (status === 404 || status === 409) {
+                const defaultConflict = isUpdate
+                    ? "No se pudo actualizar la cantidad. Verifica la disponibilidad acumulada de ingredientes y que la presentación siga disponible. Se actualizó el carrito."
+                    : "No se pudo eliminar el producto por un conflicto con el estado actual. Se actualizó el carrito.";
+                await refreshCartAfterConflict((c) => (status === 404
+                    ? "El producto seleccionado ya no está en tu carrito. Se actualizó la vista del carrito."
+                    : c?.locked === true
+                        ? `No se pudo ${verb} el carrito porque tienes un pedido pendiente. El carrito pasó a modo de solo lectura.`
+                        : defaultConflict));
+                return;
+            }
+            const messages = {
+                0: error.message,
+                400: isUpdate ? "La cantidad ingresada no es válida. Debe ser un número entero positivo." : "La solicitud para eliminar el producto no es válida.",
+                403: `No tienes permiso para ${verb} este elemento del carrito.`
+            };
+            showBanner(errorBanner, messages[status] ?? `No se pudo ${verb} este elemento del carrito. Inténtalo más tarde.`, "error");
+            if (status === 400 && inputElement) { inputElement.setAttribute("aria-invalid", "true"); focusInvalid = true; }
+        },
+        afterFinally: () => { if (focusInvalid && inputElement?.isConnected && !inputElement.disabled) inputElement.focus(); }
+    });
 }
 
 renderStoreHeader(byId("store-header"));
@@ -550,14 +264,9 @@ if (!requireRole("CLIENT")) {
     }
 } else {
     workspace.hidden = false;
-    retryCatalogLink.href = appPath("/");
-    emptyCatalogLink.href = appPath("/");
-    continueShoppingLink.href = appPath("/");
-    checkoutLink.href = appPath("/pages/checkout.html");
-
-    retryButton.addEventListener("click", () => void loadCart(false));
-    emptyReloadButton.addEventListener("click", () => void loadCart(true));
-    reloadButton.addEventListener("click", () => void loadCart(true));
-
+    ["retry-catalog-link", "empty-catalog-link", "continue-shopping-link"].forEach((id) => { byId(id).href = appPath("/"); });
+    byId("retry-cart").addEventListener("click", () => void loadCart(false));
+    byId("empty-reload-cart").addEventListener("click", () => void loadCart(true));
+    byId("reload-cart").addEventListener("click", () => void loadCart(true));
     void loadCart(false);
 }
