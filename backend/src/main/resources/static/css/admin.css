@@ -110,3 +110,26 @@
         grid-template-columns: repeat(3, minmax(0, 1fr));
     }
 }
+
+.dashboard-section {
+    margin-bottom: var(--space-6);
+}
+
+.dashboard-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+}
+
+.report-metric-value {
+    margin-bottom: var(--space-2);
+    color: var(--color-primary-dark);
+    font-size: 1.75rem;
+    font-weight: 700;
+}
+
+.report-metric-note {
+    margin-bottom: 0;
+    color: var(--color-neutral);
+    font-size: 0.9rem;
+}

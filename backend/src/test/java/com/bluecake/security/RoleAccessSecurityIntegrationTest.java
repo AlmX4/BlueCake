@@ -5,6 +5,7 @@ import com.bluecake.dto.cart.CartResponseDTO;
 import com.bluecake.dto.category.CategoryResponseDTO;
 import com.bluecake.dto.product.ProductDetailResponseDTO;
 import com.bluecake.dto.product.ProductSummaryResponseDTO;
+import com.bluecake.dto.report.ReportSummaryResponseDTO;
 import com.bluecake.dto.user.UpdateProfileRequestDTO;
 import com.bluecake.dto.user.UserResponseDTO;
 import com.bluecake.entity.User;
@@ -14,6 +15,7 @@ import com.bluecake.service.AddressService;
 import com.bluecake.service.CartService;
 import com.bluecake.service.CategoryService;
 import com.bluecake.service.ProductService;
+import com.bluecake.service.ReportService;
 import com.bluecake.service.UserService;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
@@ -88,6 +90,9 @@ class RoleAccessSecurityIntegrationTest {
 
     @MockitoBean
     private CartService cartService;
+
+    @MockitoBean
+    private ReportService reportService;
 
     private User clientUser;
     private User adminUser;
@@ -268,7 +273,16 @@ class RoleAccessSecurityIntegrationTest {
                 )
         ));
 
+        when(reportService.getSalesSummary(null, null)).thenReturn(
+                new ReportSummaryResponseDTO(new BigDecimal("115000.00"), 3L)
+        );
+
         mockMvc.perform(get("/api/admin/users"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401))
+                .andExpect(jsonPath("$.message").value(AUTH_REQUIRED_MSG));
+
+        mockMvc.perform(get("/api/admin/reports/summary"))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.status").value(401))
                 .andExpect(jsonPath("$.message").value(AUTH_REQUIRED_MSG));
@@ -301,7 +315,8 @@ class RoleAccessSecurityIntegrationTest {
         mockMvc.perform(get("/api/admin/reports/summary")
                         .header("Authorization", "Bearer " + adminToken))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.route").value("admin-reports-summary"));
+                .andExpect(jsonPath("$.totalSales").value(115000.00))
+                .andExpect(jsonPath("$.totalOrders").value(3));
     }
 
     @Test
@@ -482,11 +497,6 @@ class RoleAccessSecurityIntegrationTest {
         Map<String, Object> checkOwner(@PathVariable Long ownerId) {
             currentUserProvider.assertOwner(ownerId);
             return Map.of("ownerId", ownerId);
-        }
-
-        @GetMapping("/api/admin/reports/summary")
-        Map<String, Object> adminReportsSummary() {
-            return Map.of("route", "admin-reports-summary");
         }
 
         @GetMapping("/api/test/owner-or-admin/{ownerId}")
