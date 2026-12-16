@@ -56,6 +56,28 @@
                             </table>
                         </div>
                     </section>
+                    <section class="card order-payments-section" aria-labelledby="order-payments-title">
+                        <h2 id="order-payments-title">Historial de pagos</h2>
+                        <p id="order-payments-status" class="message" role="status" aria-live="polite" hidden></p>
+                        <p id="order-payments-error" class="message message--error" role="alert" aria-live="polite" hidden></p>
+                        <p id="order-payments-empty" class="message" role="status" hidden>
+                            Aún no hay intentos de pago para este pedido.
+                        </p>
+                        <div id="order-payments-table" class="table-scroll" role="region"
+                             aria-labelledby="order-payments-title" tabindex="0" hidden>
+                            <table class="data-table">
+                                <thead>
+                                    <tr>
+                                        <th scope="col">Fecha</th>
+                                        <th scope="col">Estado</th>
+                                        <th scope="col">Monto</th>
+                                        <th scope="col">Fecha de reembolso</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="order-payment-rows"></tbody>
+                            </table>
+                        </div>
+                    </section>
                 </div>
             </div>
         </main>

@@ -3,6 +3,7 @@ package com.bluecake.security;
 import com.bluecake.dto.address.AddressResponseDTO;
 import com.bluecake.dto.cart.CartResponseDTO;
 import com.bluecake.dto.category.CategoryResponseDTO;
+import com.bluecake.dto.payment.PaymentResponseDTO;
 import com.bluecake.dto.product.ProductDetailResponseDTO;
 import com.bluecake.dto.product.ProductSummaryResponseDTO;
 import com.bluecake.dto.report.ReportSummaryResponseDTO;
@@ -10,11 +11,13 @@ import com.bluecake.dto.report.TopProductResponseDTO;
 import com.bluecake.dto.user.UpdateProfileRequestDTO;
 import com.bluecake.dto.user.UserResponseDTO;
 import com.bluecake.entity.User;
+import com.bluecake.enums.PaymentStatus;
 import com.bluecake.enums.Role;
 import com.bluecake.repository.UserRepository;
 import com.bluecake.service.AddressService;
 import com.bluecake.service.CartService;
 import com.bluecake.service.CategoryService;
+import com.bluecake.service.PaymentService;
 import com.bluecake.service.ProductService;
 import com.bluecake.service.ReportService;
 import com.bluecake.service.UserService;
@@ -41,6 +44,7 @@ import org.springframework.web.bind.annotation.RestController;
 import javax.crypto.SecretKey;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDateTime;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
@@ -94,6 +98,9 @@ class RoleAccessSecurityIntegrationTest {
 
     @MockitoBean
     private ReportService reportService;
+
+    @MockitoBean
+    private PaymentService paymentService;
 
     private User clientUser;
     private User adminUser;
@@ -336,6 +343,55 @@ class RoleAccessSecurityIntegrationTest {
                 .andExpect(jsonPath("$[0].productId").value(1))
                 .andExpect(jsonPath("$[0].productName").value("Torta de Chocolate"))
                 .andExpect(jsonPath("$[0].unitsSold").value(12));
+    }
+
+    @Test
+    void shouldRestrictPaymentHistoryRoutesByRoleWithRealJwt() throws Exception {
+        PaymentResponseDTO attempt = new PaymentResponseDTO(
+                50L,
+                1L,
+                new BigDecimal("55000.00"),
+                PaymentStatus.APPROVED,
+                LocalDateTime.of(2026, 12, 15, 10, 5),
+                null);
+        when(paymentService.getOrderPayments(1L)).thenReturn(List.of(attempt));
+        when(paymentService.getAdminOrderPayments(1L)).thenReturn(List.of(attempt));
+
+        mockMvc.perform(get("/api/orders/1/payments"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401))
+                .andExpect(jsonPath("$.message").value(AUTH_REQUIRED_MSG));
+
+        mockMvc.perform(get("/api/orders/1/payments")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status").value(403))
+                .andExpect(jsonPath("$.message").value(ACCESS_DENIED_MSG));
+
+        mockMvc.perform(get("/api/orders/1/payments")
+                        .header("Authorization", "Bearer " + clientToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].id").value(50))
+                .andExpect(jsonPath("$[0].status").value("APPROVED"));
+
+        mockMvc.perform(get("/api/admin/orders/1/payments"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401))
+                .andExpect(jsonPath("$.message").value(AUTH_REQUIRED_MSG));
+
+        mockMvc.perform(get("/api/admin/orders/1/payments")
+                        .header("Authorization", "Bearer " + clientToken))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status").value(403))
+                .andExpect(jsonPath("$.message").value(ACCESS_DENIED_MSG));
+
+        mockMvc.perform(get("/api/admin/orders/1/payments")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].id").value(50))
+                .andExpect(jsonPath("$[0].status").value("APPROVED"));
     }
 
     @Test

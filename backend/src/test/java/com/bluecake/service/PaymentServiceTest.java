@@ -29,7 +29,9 @@ import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
@@ -217,6 +219,111 @@ class PaymentServiceTest {
         when(orderRepository.findById(99L)).thenReturn(Optional.empty());
 
         assertThrows(ResourceNotFoundException.class, () -> paymentService.getOrderPayments(99L));
+    }
+
+    @Test
+    void getOrderPaymentsShouldReturnEmptyListWhenNoAttemptsExist() {
+        Order order = buildOrder(1L, 10L, OrderStatus.PENDING);
+        when(orderRepository.findById(1L)).thenReturn(Optional.of(order));
+        when(paymentRepository.findByOrderIdOrderByCreatedAtDescIdDesc(1L)).thenReturn(List.of());
+
+        List<PaymentResponseDTO> result = paymentService.getOrderPayments(1L);
+
+        assertTrue(result.isEmpty());
+        verify(currentUserProvider).assertOwner(10L);
+    }
+
+    @Test
+    void getOrderPaymentsShouldIncludeRefundedAtForRefundedPayment() {
+        Order order = buildOrder(1L, 10L, OrderStatus.CANCELLED);
+        LocalDateTime refundedAt = LocalDateTime.of(2026, 12, 15, 11, 30);
+        Payment refunded = buildPayment(52L, order, PaymentStatus.REFUNDED);
+        refunded.setCreatedAt(LocalDateTime.of(2026, 12, 15, 10, 10));
+        refunded.setRefundedAt(refundedAt);
+        when(orderRepository.findById(1L)).thenReturn(Optional.of(order));
+        when(paymentRepository.findByOrderIdOrderByCreatedAtDescIdDesc(1L)).thenReturn(List.of(refunded));
+
+        List<PaymentResponseDTO> result = paymentService.getOrderPayments(1L);
+
+        assertEquals(1, result.size());
+        assertEquals(52L, result.get(0).id());
+        assertEquals(PaymentStatus.REFUNDED, result.get(0).status());
+        assertEquals(refundedAt, result.get(0).refundedAt());
+        verify(currentUserProvider).assertOwner(10L);
+    }
+
+    @Test
+    void getOrderPaymentsShouldRejectInvalidOrderId() {
+        assertThrows(BadRequestException.class, () -> paymentService.getOrderPayments(null));
+        assertThrows(BadRequestException.class, () -> paymentService.getOrderPayments(0L));
+        assertThrows(BadRequestException.class, () -> paymentService.getOrderPayments(-5L));
+        verifyNoInteractions(orderRepository, paymentRepository, currentUserProvider);
+    }
+
+    @Test
+    void getAdminOrderPaymentsShouldReturnEmptyListWhenNoAttemptsExist() {
+        when(orderRepository.existsById(1L)).thenReturn(true);
+        when(paymentRepository.findByOrderIdOrderByCreatedAtDescIdDesc(1L)).thenReturn(List.of());
+
+        List<PaymentResponseDTO> result = paymentService.getAdminOrderPayments(1L);
+
+        assertTrue(result.isEmpty());
+        verifyNoInteractions(currentUserProvider);
+    }
+
+    @Test
+    void getAdminOrderPaymentsShouldReturnChronologicalAttemptsIncludingRefundedAt() {
+        Order order = buildOrder(1L, 10L, OrderStatus.CANCELLED);
+        LocalDateTime refundedAt = LocalDateTime.of(2026, 12, 15, 12, 0);
+
+        Payment refunded = buildPayment(53L, order, PaymentStatus.REFUNDED);
+        refunded.setCreatedAt(LocalDateTime.of(2026, 12, 15, 10, 15));
+        refunded.setRefundedAt(refundedAt);
+
+        Payment approved = buildPayment(52L, order, PaymentStatus.APPROVED);
+        approved.setCreatedAt(LocalDateTime.of(2026, 12, 15, 10, 10));
+
+        Payment rejected = buildPayment(51L, order, PaymentStatus.REJECTED);
+        rejected.setCreatedAt(LocalDateTime.of(2026, 12, 15, 10, 5));
+
+        when(orderRepository.existsById(1L)).thenReturn(true);
+        when(paymentRepository.findByOrderIdOrderByCreatedAtDescIdDesc(1L))
+                .thenReturn(List.of(refunded, approved, rejected));
+
+        List<PaymentResponseDTO> result = paymentService.getAdminOrderPayments(1L);
+
+        assertEquals(3, result.size());
+        assertEquals(53L, result.get(0).id());
+        assertEquals(1L, result.get(0).orderId());
+        assertEquals(new BigDecimal("55000.00"), result.get(0).amount());
+        assertEquals(PaymentStatus.REFUNDED, result.get(0).status());
+        assertEquals(LocalDateTime.of(2026, 12, 15, 10, 15), result.get(0).createdAt());
+        assertEquals(refundedAt, result.get(0).refundedAt());
+
+        assertEquals(52L, result.get(1).id());
+        assertEquals(PaymentStatus.APPROVED, result.get(1).status());
+        assertNull(result.get(1).refundedAt());
+
+        assertEquals(51L, result.get(2).id());
+        assertEquals(PaymentStatus.REJECTED, result.get(2).status());
+        assertNull(result.get(2).refundedAt());
+        verifyNoInteractions(currentUserProvider);
+    }
+
+    @Test
+    void getAdminOrderPaymentsShouldRejectInvalidOrderId() {
+        assertThrows(BadRequestException.class, () -> paymentService.getAdminOrderPayments(null));
+        assertThrows(BadRequestException.class, () -> paymentService.getAdminOrderPayments(0L));
+        assertThrows(BadRequestException.class, () -> paymentService.getAdminOrderPayments(-1L));
+        verifyNoInteractions(orderRepository, paymentRepository, currentUserProvider);
+    }
+
+    @Test
+    void getAdminOrderPaymentsForMissingOrderShouldReturnNotFound() {
+        when(orderRepository.existsById(99L)).thenReturn(false);
+
+        assertThrows(ResourceNotFoundException.class, () -> paymentService.getAdminOrderPayments(99L));
+        verifyNoInteractions(paymentRepository, currentUserProvider);
     }
 
     private Order buildOrder(Long id, Long userId, OrderStatus status) {

@@ -10,6 +10,11 @@ const statusMessage = byId("order-status");
 const errorMessage = byId("order-error");
 const content = byId("order-content");
 const orderNumber = byId("order-number");
+const paymentsStatus = byId("order-payments-status");
+const paymentsError = byId("order-payments-error");
+const paymentsEmpty = byId("order-payments-empty");
+const paymentsTable = byId("order-payments-table");
+const paymentRows = byId("order-payment-rows");
 let updateCancellation;
 
 function clearError() {
@@ -24,6 +29,71 @@ function showError(text) {
     statusMessage.textContent = "";
     errorMessage.textContent = text;
     errorMessage.hidden = false;
+}
+
+function resetPaymentsSection() {
+    paymentsStatus.hidden = true;
+    paymentsStatus.textContent = "";
+    paymentsError.hidden = true;
+    paymentsError.textContent = "";
+    paymentsEmpty.hidden = true;
+    paymentsTable.hidden = true;
+    paymentRows.replaceChildren();
+}
+
+function showPaymentsError(text) {
+    paymentsEmpty.hidden = true;
+    paymentsTable.hidden = true;
+    paymentRows.replaceChildren();
+    paymentsError.textContent = text;
+    paymentsError.hidden = false;
+}
+
+function renderPayments(payments) {
+    const list = Array.isArray(payments) ? payments : [];
+    paymentRows.replaceChildren();
+    const isEmpty = list.length === 0;
+    paymentsEmpty.hidden = !isEmpty;
+    paymentsTable.hidden = isEmpty;
+
+    for (const payment of list) {
+        const row = document.createElement("tr");
+        for (const value of [
+            formatDate(payment.createdAt),
+            statusLabel(payment.status),
+            formatCop(payment.amount),
+            formatDate(payment.refundedAt)
+        ]) {
+            const cell = document.createElement("td");
+            cell.textContent = value;
+            row.append(cell);
+        }
+        paymentRows.append(row);
+    }
+}
+
+async function loadPayments(id) {
+    resetPaymentsSection();
+    paymentsStatus.textContent = "Cargando historial de pagos...";
+    paymentsStatus.hidden = false;
+    try {
+        renderPayments(await request(`/orders/${id}/payments`, { authenticated: true }));
+    } catch (error) {
+        const messages = {
+            0: "No se pudo conectar para cargar el historial de pagos. Inténtalo de nuevo.",
+            401: "Tu sesión expiró. Inicia sesión de nuevo.",
+            403: "No tienes permiso para consultar el historial de pagos de este pedido.",
+            404: "No se encontró el pedido solicitado.",
+            500: "No se pudo cargar el historial de pagos. Inténtalo más tarde."
+        };
+        const text = error instanceof ApiError
+            ? (messages[error.status] ?? "No se pudo cargar el historial de pagos. Inténtalo más tarde.")
+            : "No se pudo cargar el historial de pagos. Inténtalo más tarde.";
+        showPaymentsError(text);
+    } finally {
+        paymentsStatus.hidden = true;
+        paymentsStatus.textContent = "";
+    }
 }
 
 function renderValues(containerId, entries) {
@@ -114,12 +184,16 @@ async function loadOrder() {
         statusMessage: byId("order-cancel-status"),
         errorMessage,
         orderPath,
-        renderOrder
+        renderOrder: (nextOrder) => {
+            renderOrder(nextOrder);
+            void loadPayments(nextOrder.id);
+        }
     });
     statusMessage.textContent = "Cargando pedido...";
     statusMessage.hidden = false;
+    let order;
     try {
-        renderOrder(await request(orderPath, { authenticated: true }));
+        order = await request(orderPath, { authenticated: true });
     } catch (error) {
         const messages = {
             401: "Tu sesión expiró. Inicia sesión de nuevo.",
@@ -131,10 +205,14 @@ async function loadOrder() {
             ? (messages[error.status] ?? "No se pudo cargar el pedido. Inténtalo más tarde.")
             : "No se pudo cargar el pedido. Inténtalo más tarde.";
         showError(text);
+        return;
     } finally {
         statusMessage.hidden = true;
         statusMessage.textContent = "";
     }
+
+    renderOrder(order);
+    await loadPayments(id);
 }
 
 renderStoreHeader(byId("store-header"));
