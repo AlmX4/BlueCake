@@ -187,6 +187,156 @@ class PaymentControllerTest {
     }
 
     @Test
+    void shouldReturn401WhenListingClientPaymentsUnauthenticated() throws Exception {
+        mockMvc.perform(get("/api/orders/1/payments"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401));
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void shouldReturn403WhenAdminListsClientPayments() throws Exception {
+        mockMvc.perform(get("/api/orders/1/payments"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status").value(403));
+    }
+
+    @Test
+    @WithMockUser(roles = "CLIENT")
+    void shouldReturnEmptyListWhenListingOwnPaymentsWithNoAttempts() throws Exception {
+        when(paymentService.getOrderPayments(1L)).thenReturn(List.of());
+
+        mockMvc.perform(get("/api/orders/1/payments"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$").isArray())
+                .andExpect(jsonPath("$.length()").value(0));
+    }
+
+    @Test
+    @WithMockUser(roles = "CLIENT")
+    void shouldListOwnPaymentAttemptsWithMultipleStatusesAndRefundedAt() throws Exception {
+        when(paymentService.getOrderPayments(1L)).thenReturn(List.of(
+                new PaymentResponseDTO(52L, 1L, new BigDecimal("55000.00"),
+                        PaymentStatus.REFUNDED,
+                        LocalDateTime.of(2026, 12, 15, 10, 10),
+                        LocalDateTime.of(2026, 12, 15, 11, 0)),
+                new PaymentResponseDTO(51L, 1L, new BigDecimal("55000.00"),
+                        PaymentStatus.REJECTED,
+                        LocalDateTime.of(2026, 12, 15, 10, 6),
+                        null)));
+
+        mockMvc.perform(get("/api/orders/1/payments"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0].id").value(52))
+                .andExpect(jsonPath("$[0].orderId").value(1))
+                .andExpect(jsonPath("$[0].amount").value(55000.0))
+                .andExpect(jsonPath("$[0].status").value("REFUNDED"))
+                .andExpect(jsonPath("$[0].refundedAt").value("2026-12-15T11:00:00"))
+                .andExpect(jsonPath("$[1].id").value(51))
+                .andExpect(jsonPath("$[1].status").value("REJECTED"))
+                .andExpect(jsonPath("$[1].refundedAt").isEmpty());
+    }
+
+    @Test
+    @WithMockUser(roles = "CLIENT")
+    void shouldReturn400WhenListingOwnPaymentsWithInvalidOrderId() throws Exception {
+        mockMvc.perform(get("/api/orders/0/payments"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400));
+        mockMvc.perform(get("/api/orders/-1/payments"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400));
+        mockMvc.perform(get("/api/orders/abc/payments"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400));
+    }
+
+    @Test
+    void shouldReturn401WhenListingAdminPaymentsUnauthenticated() throws Exception {
+        mockMvc.perform(get("/api/admin/orders/1/payments"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401));
+    }
+
+    @Test
+    @WithMockUser(roles = "CLIENT")
+    void shouldReturn403WhenClientListsAdminPayments() throws Exception {
+        mockMvc.perform(get("/api/admin/orders/1/payments"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status").value(403));
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void shouldReturnEmptyListWhenAdminListsPaymentsWithNoAttempts() throws Exception {
+        when(paymentService.getAdminOrderPayments(1L)).thenReturn(List.of());
+
+        mockMvc.perform(get("/api/admin/orders/1/payments"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$").isArray())
+                .andExpect(jsonPath("$.length()").value(0));
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void shouldListAdminPaymentAttemptsWithMultipleStatusesAndRefundedAt() throws Exception {
+        when(paymentService.getAdminOrderPayments(1L)).thenReturn(List.of(
+                new PaymentResponseDTO(53L, 1L, new BigDecimal("55000.00"),
+                        PaymentStatus.REFUNDED,
+                        LocalDateTime.of(2026, 12, 15, 10, 12),
+                        LocalDateTime.of(2026, 12, 15, 12, 0)),
+                new PaymentResponseDTO(52L, 1L, new BigDecimal("55000.00"),
+                        PaymentStatus.APPROVED,
+                        LocalDateTime.of(2026, 12, 15, 10, 10),
+                        null),
+                new PaymentResponseDTO(51L, 1L, new BigDecimal("55000.00"),
+                        PaymentStatus.REJECTED,
+                        LocalDateTime.of(2026, 12, 15, 10, 6),
+                        null)));
+
+        mockMvc.perform(get("/api/admin/orders/1/payments"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(3))
+                .andExpect(jsonPath("$[0].id").value(53))
+                .andExpect(jsonPath("$[0].orderId").value(1))
+                .andExpect(jsonPath("$[0].amount").value(55000.0))
+                .andExpect(jsonPath("$[0].status").value("REFUNDED"))
+                .andExpect(jsonPath("$[0].refundedAt").value("2026-12-15T12:00:00"))
+                .andExpect(jsonPath("$[1].id").value(52))
+                .andExpect(jsonPath("$[1].status").value("APPROVED"))
+                .andExpect(jsonPath("$[1].refundedAt").isEmpty())
+                .andExpect(jsonPath("$[2].id").value(51))
+                .andExpect(jsonPath("$[2].status").value("REJECTED"))
+                .andExpect(jsonPath("$[2].refundedAt").isEmpty());
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void shouldReturn400WhenAdminListsPaymentsWithInvalidOrderId() throws Exception {
+        mockMvc.perform(get("/api/admin/orders/0/payments"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400));
+        mockMvc.perform(get("/api/admin/orders/-1/payments"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400));
+        mockMvc.perform(get("/api/admin/orders/abc/payments"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400));
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void shouldReturn404WhenAdminListsPaymentsOfMissingOrder() throws Exception {
+        when(paymentService.getAdminOrderPayments(99L))
+                .thenThrow(new ResourceNotFoundException("Order not found"));
+
+        mockMvc.perform(get("/api/admin/orders/99/payments"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.status").value(404));
+    }
+
+    @Test
     void shouldPermitPaymentPageAndScript() throws Exception {
         mockMvc.perform(get("/pages/payment.html"))
                 .andExpect(status().isOk());

@@ -66,6 +66,10 @@
     background: var(--color-surface);
 }
 
+.order-payments-section {
+    margin-top: var(--space-4);
+}
+
 .table-scroll {
     max-width: 100%;
     overflow-x: auto;

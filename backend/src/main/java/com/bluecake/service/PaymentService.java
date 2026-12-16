@@ -104,6 +104,23 @@ public class PaymentService {
                 .toList();
     }
 
+    /**
+     * Returns the payment attempts of any existing order for administrative review.
+     */
+    @Transactional(readOnly = true)
+    public List<PaymentResponseDTO> getAdminOrderPayments(Long orderId) {
+        if (orderId == null || orderId <= 0) {
+            throw new BadRequestException("Order id must be positive");
+        }
+        if (!orderRepository.existsById(orderId)) {
+            throw new ResourceNotFoundException("Order not found");
+        }
+
+        return paymentRepository.findByOrderIdOrderByCreatedAtDescIdDesc(orderId).stream()
+                .map(this::toResponse)
+                .toList();
+    }
+
     private Payment createPayment(Order order, PaymentStatus status, LocalDateTime now) {
         Payment payment = new Payment();
         payment.setOrder(order);

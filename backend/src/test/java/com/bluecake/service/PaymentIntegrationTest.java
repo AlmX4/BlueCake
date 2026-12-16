@@ -3,6 +3,7 @@ package com.bluecake.service;
 import com.bluecake.dto.order.CreateOrderRequestDTO;
 import com.bluecake.dto.order.OrderResponseDTO;
 import com.bluecake.dto.payment.PaymentRequestDTO;
+import com.bluecake.dto.payment.PaymentResponseDTO;
 import com.bluecake.dto.payment.PaymentResultResponseDTO;
 import com.bluecake.dto.recipe.RecipeDetailRequestDTO;
 import com.bluecake.entity.Address;
@@ -14,6 +15,7 @@ import com.bluecake.entity.Product;
 import com.bluecake.entity.ProductVariant;
 import com.bluecake.entity.User;
 import com.bluecake.enums.OrderStatus;
+import com.bluecake.enums.PaymentStatus;
 import com.bluecake.enums.Role;
 import com.bluecake.exception.ConflictException;
 import com.bluecake.repository.AddressRepository;
@@ -30,6 +32,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 
@@ -47,7 +50,10 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @SpringBootTest
 class PaymentIntegrationTest {
@@ -228,6 +234,57 @@ class PaymentIntegrationTest {
                 + ("PENDING".equals(orderStatus(second.orderId())) ? 1 : 0);
         assertEquals(1, confirmedOrders);
         assertEquals(1, pendingOrders);
+    }
+
+    @Test
+    void paymentHistoryShouldEnforceOwnershipAndReturnConsistentChronologicalOrderIncludingRefundedAt() {
+        Catalog catalog = createCatalog(10.0, 2.0);
+        ClientFixture owner = createClient(catalog.variant(), 2);
+        ClientFixture otherClient = createClient(catalog.variant(), 1);
+
+        authenticate(owner.user());
+        assertTrue(paymentService.getOrderPayments(owner.orderId()).isEmpty());
+        assertTrue(paymentService.getAdminOrderPayments(owner.orderId()).isEmpty());
+
+        authenticate(otherClient.user());
+        assertThrows(AccessDeniedException.class,
+                () -> paymentService.getOrderPayments(owner.orderId()));
+
+        authenticate(owner.user());
+        PaymentResultResponseDTO rejected = paymentService.simulatePayment(
+                owner.orderId(), new PaymentRequestDTO(false));
+        PaymentResultResponseDTO approved = paymentService.simulatePayment(
+                owner.orderId(), new PaymentRequestDTO(true));
+
+        List<PaymentResponseDTO> ownerHistory = paymentService.getOrderPayments(owner.orderId());
+        List<PaymentResponseDTO> adminHistory = paymentService.getAdminOrderPayments(owner.orderId());
+
+        assertEquals(2, adminHistory.size());
+        assertEquals(adminHistory, ownerHistory);
+        assertEquals(approved.payment().id(), adminHistory.get(0).id());
+        assertEquals(PaymentStatus.APPROVED, adminHistory.get(0).status());
+        assertNull(adminHistory.get(0).refundedAt());
+        assertEquals(rejected.payment().id(), adminHistory.get(1).id());
+        assertEquals(PaymentStatus.REJECTED, adminHistory.get(1).status());
+        assertNull(adminHistory.get(1).refundedAt());
+
+        LocalDateTime refundedAt = LocalDateTime.of(2026, 12, 16, 12, 30, 0);
+        jdbcTemplate.update(
+                "UPDATE payments SET status = 'REFUNDED', refunded_at = ? WHERE id = ?",
+                refundedAt, approved.payment().id());
+
+        List<PaymentResponseDTO> adminRefundedHistory = paymentService.getAdminOrderPayments(owner.orderId());
+        List<PaymentResponseDTO> ownerRefundedHistory = paymentService.getOrderPayments(owner.orderId());
+
+        assertEquals(2, adminRefundedHistory.size());
+        assertEquals(adminRefundedHistory, ownerRefundedHistory);
+        assertEquals(approved.payment().id(), adminRefundedHistory.get(0).id());
+        assertEquals(PaymentStatus.REFUNDED, adminRefundedHistory.get(0).status());
+        assertNotNull(adminRefundedHistory.get(0).refundedAt());
+        assertEquals(refundedAt, adminRefundedHistory.get(0).refundedAt());
+        assertEquals(rejected.payment().id(), adminRefundedHistory.get(1).id());
+        assertEquals(PaymentStatus.REJECTED, adminRefundedHistory.get(1).status());
+        assertNull(adminRefundedHistory.get(1).refundedAt());
     }
 
     private List<String> runConcurrently(Callable<String> first, Callable<String> second)

@@ -9,6 +9,11 @@ const feedback = document.getElementById("order-feedback");
 const statusMessage = document.getElementById("order-status");
 const advanceButton = document.getElementById("advance-order");
 const cancelButton = document.getElementById("cancel-order");
+const paymentsStatus = document.getElementById("order-payments-status");
+const paymentsError = document.getElementById("order-payments-error");
+const paymentsEmpty = document.getElementById("order-payments-empty");
+const paymentsTable = document.getElementById("order-payments-table");
+const paymentRows = document.getElementById("order-payment-rows");
 const productionActions = new Map([
     ["CONFIRMED", { status: "IN_PREPARATION", label: "Iniciar preparación" }],
     ["IN_PREPARATION", { status: "READY", label: "Marcar como listo" }],
@@ -19,6 +24,89 @@ let currentOrder;
 let updating = false;
 let needsReload = false;
 let updateCancellation;
+let paymentsRequestId = 0;
+let paymentsController = null;
+
+function resetPaymentsSection() {
+    paymentsStatus.hidden = true;
+    paymentsStatus.textContent = "";
+    paymentsError.hidden = true;
+    paymentsError.textContent = "";
+    paymentsEmpty.hidden = true;
+    paymentsTable.hidden = true;
+    paymentRows.replaceChildren();
+}
+
+function showPaymentsError(message) {
+    paymentsEmpty.hidden = true;
+    paymentsTable.hidden = true;
+    paymentRows.replaceChildren();
+    paymentsError.textContent = message;
+    paymentsError.hidden = false;
+}
+
+function renderPayments(payments) {
+    const list = Array.isArray(payments) ? payments : [];
+    paymentRows.replaceChildren();
+    const isEmpty = list.length === 0;
+    paymentsEmpty.hidden = !isEmpty;
+    paymentsTable.hidden = isEmpty;
+
+    for (const payment of list) {
+        const row = document.createElement("tr");
+        for (const value of [
+            formatDate(payment.createdAt),
+            statusLabel(payment.status),
+            formatCop(payment.amount),
+            formatDate(payment.refundedAt)
+        ]) {
+            const cell = document.createElement("td");
+            cell.textContent = value;
+            row.append(cell);
+        }
+        paymentRows.append(row);
+    }
+}
+
+async function loadPayments(id) {
+    paymentsController?.abort();
+    const controller = new AbortController();
+    paymentsController = controller;
+    const requestId = ++paymentsRequestId;
+
+    resetPaymentsSection();
+    paymentsStatus.textContent = "Cargando historial de pagos...";
+    paymentsStatus.hidden = false;
+    try {
+        const payments = await request(`/admin/orders/${id}/payments`, {
+            authenticated: true,
+            signal: controller.signal
+        });
+        if (requestId !== paymentsRequestId || controller.signal.aborted) {
+            return;
+        }
+        renderPayments(payments);
+    } catch (error) {
+        if (requestId !== paymentsRequestId || controller.signal.aborted || error?.name === "AbortError") {
+            return;
+        }
+        const messages = {
+            0: "No se pudo conectar para cargar el historial de pagos. Recarga la página para reintentar.",
+            400: "El número del pedido no es válido.",
+            401: "Tu sesión expiró. Inicia sesión de nuevo.",
+            403: "Esta consulta requiere una cuenta de administrador.",
+            404: "No se encontró el pedido solicitado."
+        };
+        showPaymentsError((error instanceof ApiError && messages[error.status])
+            || "No se pudo cargar el historial de pagos. Recarga la página para reintentar.");
+    } finally {
+        if (requestId === paymentsRequestId) {
+            paymentsController = null;
+            paymentsStatus.hidden = true;
+            paymentsStatus.textContent = "";
+        }
+    }
+}
 
 function renderValues(id, entries) {
     const list = document.getElementById(id);
@@ -141,12 +229,16 @@ async function loadOrder() {
         statusMessage: document.getElementById("order-cancel-status"),
         errorMessage: feedback,
         orderPath,
-        renderOrder
+        renderOrder: (nextOrder) => {
+            renderOrder(nextOrder);
+            void loadPayments(nextOrder.id);
+        }
     });
     advanceButton.addEventListener("click", () => void advanceOrder(orderPath));
     statusMessage.textContent = "Cargando pedido...";
+    let order;
     try {
-        renderOrder(await request(orderPath, { authenticated: true }));
+        order = await request(orderPath, { authenticated: true });
     } catch (error) {
         const messages = {
             400: "El número del pedido no es válido.",
@@ -155,9 +247,13 @@ async function loadOrder() {
             404: "No se encontró el pedido solicitado."
         };
         showError((error instanceof ApiError && messages[error.status]) || "No se pudo cargar el pedido. Recarga la página para reintentar.");
+        return;
     } finally {
         statusMessage.textContent = "";
     }
+
+    renderOrder(order);
+    await loadPayments(id);
 }
 
 if (requireRole("ADMIN")) {

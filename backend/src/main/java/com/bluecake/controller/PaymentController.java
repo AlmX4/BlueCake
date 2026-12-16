@@ -24,15 +24,11 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.List;
 
 /**
- * REST controller for simulated payments of the authenticated client's orders.
+ * REST controller for simulated payments and payment history endpoints.
  */
 @RestController
 @RequestMapping("/api")
-@Tag(name = "Payments", description = "Simulated payment attempts for client orders")
-@ApiResponse(responseCode = "401", description = "Authentication required",
-        content = @Content(schema = @Schema(implementation = ErrorResponseDTO.class)))
-@ApiResponse(responseCode = "403", description = "CLIENT role required or order belongs to another client",
-        content = @Content(schema = @Schema(implementation = ErrorResponseDTO.class)))
+@Tag(name = "Payments", description = "Simulated payment attempts and payment history endpoints")
 public class PaymentController {
 
     private final PaymentService paymentService;
@@ -48,6 +44,10 @@ public class PaymentController {
     @ApiResponse(responseCode = "201", description = "Payment attempt registered")
     @ApiResponse(responseCode = "400", description = "Invalid order id or payment payload",
             content = @Content(schema = @Schema(implementation = ErrorResponseDTO.class)))
+    @ApiResponse(responseCode = "401", description = "Authentication required",
+            content = @Content(schema = @Schema(implementation = ErrorResponseDTO.class)))
+    @ApiResponse(responseCode = "403", description = "CLIENT role required or order belongs to another client",
+            content = @Content(schema = @Schema(implementation = ErrorResponseDTO.class)))
     @ApiResponse(responseCode = "404", description = "Order not found",
             content = @Content(schema = @Schema(implementation = ErrorResponseDTO.class)))
     @ApiResponse(responseCode = "409", description = "Order not pending, expired delivery window, unavailable stock or duplicate approval",
@@ -59,13 +59,34 @@ public class PaymentController {
     }
 
     @GetMapping("/orders/{orderId}/payments")
-    @Operation(summary = "List the payment attempts of an authenticated client's order")
+    @Operation(summary = "List the payment attempts of an authenticated client's order",
+            description = "Returns the payment attempts of the requested own order, newest first.")
     @ApiResponse(responseCode = "200", description = "Payment attempts listed")
     @ApiResponse(responseCode = "400", description = "Invalid order id",
+            content = @Content(schema = @Schema(implementation = ErrorResponseDTO.class)))
+    @ApiResponse(responseCode = "401", description = "Authentication required",
+            content = @Content(schema = @Schema(implementation = ErrorResponseDTO.class)))
+    @ApiResponse(responseCode = "403", description = "CLIENT role required or order belongs to another client",
             content = @Content(schema = @Schema(implementation = ErrorResponseDTO.class)))
     @ApiResponse(responseCode = "404", description = "Order not found",
             content = @Content(schema = @Schema(implementation = ErrorResponseDTO.class)))
     public List<PaymentResponseDTO> getOrderPayments(@PathVariable @Positive Long orderId) {
         return paymentService.getOrderPayments(orderId);
+    }
+
+    @GetMapping("/admin/orders/{orderId}/payments")
+    @Operation(summary = "List the payment attempts of any order",
+            description = "Returns the payment attempts of the requested order, newest first.")
+    @ApiResponse(responseCode = "200", description = "Payment attempts listed")
+    @ApiResponse(responseCode = "400", description = "Invalid order id",
+            content = @Content(schema = @Schema(implementation = ErrorResponseDTO.class)))
+    @ApiResponse(responseCode = "401", description = "Authentication required",
+            content = @Content(schema = @Schema(implementation = ErrorResponseDTO.class)))
+    @ApiResponse(responseCode = "403", description = "ADMIN role required",
+            content = @Content(schema = @Schema(implementation = ErrorResponseDTO.class)))
+    @ApiResponse(responseCode = "404", description = "Order not found",
+            content = @Content(schema = @Schema(implementation = ErrorResponseDTO.class)))
+    public List<PaymentResponseDTO> getAdminOrderPayments(@PathVariable @Positive Long orderId) {
+        return paymentService.getAdminOrderPayments(orderId);
     }
 }
