@@ -3,6 +3,7 @@ package com.bluecake.controller;
 import com.bluecake.dto.common.ErrorResponseDTO;
 import com.bluecake.dto.order.CreateOrderRequestDTO;
 import com.bluecake.dto.order.OrderResponseDTO;
+import com.bluecake.dto.order.OrderStatusRequestDTO;
 import com.bluecake.dto.order.OrderSummaryResponseDTO;
 import com.bluecake.enums.OrderStatus;
 import com.bluecake.service.OrderService;
@@ -16,6 +17,7 @@ import jakarta.validation.constraints.Positive;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -131,5 +133,24 @@ public class OrderController {
             content = @Content(schema = @Schema(implementation = ErrorResponseDTO.class)))
     public OrderResponseDTO getAdminOrder(@PathVariable @Positive Long id) {
         return orderService.getAdminOrder(id);
+    }
+
+    @PatchMapping("/admin/orders/{id}/status")
+    @Operation(summary = "Advance an order through preparation, dispatch and delivery",
+            description = "Allows only the next operational state. READY and SHIPPED record finished product movements for the order.")
+    @ApiResponse(responseCode = "200", description = "Order moved to its next status")
+    @ApiResponse(responseCode = "400", description = "Invalid order id or status payload",
+            content = @Content(schema = @Schema(implementation = ErrorResponseDTO.class)))
+    @ApiResponse(responseCode = "401", description = "Authentication required",
+            content = @Content(schema = @Schema(implementation = ErrorResponseDTO.class)))
+    @ApiResponse(responseCode = "403", description = "ADMIN role required",
+            content = @Content(schema = @Schema(implementation = ErrorResponseDTO.class)))
+    @ApiResponse(responseCode = "404", description = "Order not found",
+            content = @Content(schema = @Schema(implementation = ErrorResponseDTO.class)))
+    @ApiResponse(responseCode = "409", description = "Transition or finished stock conflicts with the current order state",
+            content = @Content(schema = @Schema(implementation = ErrorResponseDTO.class)))
+    public OrderResponseDTO updateAdminOrderStatus(@PathVariable @Positive Long id,
+                                                   @Valid @RequestBody OrderStatusRequestDTO request) {
+        return orderService.updateAdminOrderStatus(id, request.status());
     }
 }

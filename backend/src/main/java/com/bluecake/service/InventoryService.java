@@ -5,20 +5,25 @@ import com.bluecake.dto.inventory.IngredientMovementResponseDTO;
 import com.bluecake.entity.Ingredient;
 import com.bluecake.entity.IngredientMovement;
 import com.bluecake.entity.Order;
+import com.bluecake.entity.OrderItem;
+import com.bluecake.entity.ProductMovement;
 import com.bluecake.entity.ProductVariant;
 import com.bluecake.entity.RecipeDetail;
 import com.bluecake.enums.IngredientMovementReason;
 import com.bluecake.enums.MovementType;
+import com.bluecake.enums.ProductMovementReason;
 import com.bluecake.enums.UnitOfMeasure;
 import com.bluecake.exception.BadRequestException;
 import com.bluecake.exception.ConflictException;
 import com.bluecake.exception.ResourceNotFoundException;
 import com.bluecake.repository.IngredientMovementRepository;
 import com.bluecake.repository.IngredientRepository;
+import com.bluecake.repository.ProductMovementRepository;
 import com.bluecake.repository.ProductVariantRepository;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
@@ -26,6 +31,7 @@ import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -47,16 +53,19 @@ public class InventoryService {
     private final IngredientRepository ingredientRepository;
     private final IngredientMovementRepository ingredientMovementRepository;
     private final ProductVariantRepository productVariantRepository;
+    private final ProductMovementRepository productMovementRepository;
     private final EntityManager entityManager;
 
     public InventoryService(
             IngredientRepository ingredientRepository,
             IngredientMovementRepository ingredientMovementRepository,
             ProductVariantRepository productVariantRepository,
+            ProductMovementRepository productMovementRepository,
             EntityManager entityManager) {
         this.ingredientRepository = ingredientRepository;
         this.ingredientMovementRepository = ingredientMovementRepository;
         this.productVariantRepository = productVariantRepository;
+        this.productMovementRepository = productMovementRepository;
         this.entityManager = entityManager;
     }
 
@@ -339,6 +348,60 @@ public class InventoryService {
             ingredientMovementRepository.save(new IngredientMovement(
                     ingredient, order, MovementType.IN, IngredientMovementReason.ORDER_CANCELLATION,
                     movementValue, "Order cancellation #" + order.getId(), cancelledAt));
+        }
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void recordFinishedProducts(Order order, ProductMovementReason reason, LocalDateTime now) {
+        boolean production = reason == ProductMovementReason.PRODUCTION_COMPLETED;
+        List<OrderItem> orderItems = order.getItems().stream()
+                .sorted(Comparator.comparing(item -> item.getProductVariant().getId()))
+                .toList();
+        if (orderItems.isEmpty()) {
+            throw new ConflictException("Order has no items");
+        }
+
+        List<ProductMovement> movements = productMovementRepository.findAllByOrderItemOrderId(order.getId());
+        if (production) {
+            if (!movements.isEmpty()) {
+                throw new ConflictException("Finished products were already recorded for this order");
+            }
+        } else {
+            validateProductionForShipment(orderItems, movements);
+        }
+
+        // The order is locked by the caller. Update shared variant rows in a consistent ID order.
+        for (OrderItem item : orderItems) {
+            int quantity = item.getQuantity();
+            if (quantity <= 0) {
+                throw new ConflictException("Order item quantity is invalid");
+            }
+            int delta = production ? quantity : -quantity;
+            int minimum = production ? 0 : quantity;
+            int maximum = production ? Integer.MAX_VALUE - quantity : Integer.MAX_VALUE;
+            if (productVariantRepository.adjustFinishedStock(item.getProductVariant().getId(), delta, minimum, maximum) != 1) {
+                throw new ConflictException("Finished stock cannot be updated for this order");
+            }
+
+            MovementType type = production ? MovementType.IN : MovementType.OUT;
+            String description = (production ? "Production completed for order #" : "Shipment for order #") + order.getId();
+            productMovementRepository.save(new ProductMovement(item, type, reason, quantity, description, now));
+        }
+    }
+
+    private void validateProductionForShipment(List<OrderItem> items, List<ProductMovement> movements) {
+        Map<Long, Integer> preparedQuantities = new HashMap<>();
+        for (ProductMovement movement : movements) {
+            if (movement.getType() != MovementType.IN
+                    || movement.getReason() != ProductMovementReason.PRODUCTION_COMPLETED
+                    || preparedQuantities.putIfAbsent(movement.getOrderItem().getId(), movement.getQuantity()) != null) {
+                throw new ConflictException("Finished product history is inconsistent for this order");
+            }
+        }
+        for (OrderItem item : items) {
+            if (!item.getQuantity().equals(preparedQuantities.get(item.getId()))) {
+                throw new ConflictException("Order does not have all of its finished products recorded");
+            }
         }
     }
 

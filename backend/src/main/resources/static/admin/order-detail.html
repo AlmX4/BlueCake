@@ -24,7 +24,10 @@
                 <p id="order-cancel-status" class="message message--success" role="status" hidden></p>
                 <p id="order-feedback" class="message message--error" role="alert" hidden></p>
                 <div id="order-content" hidden>
-                    <p><button id="cancel-order" class="button button--secondary" type="button" disabled hidden>Cancelar pedido</button></p>
+                    <div class="order-filter-actions">
+                        <button id="advance-order" class="button" type="button" disabled hidden></button>
+                        <button id="cancel-order" class="button button--secondary" type="button" disabled hidden>Cancelar pedido</button>
+                    </div>
                     <div class="order-detail-grid">
                         <section class="card" aria-labelledby="order-summary">
                             <h2 id="order-summary">Datos del pedido</h2>

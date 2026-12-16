@@ -39,4 +39,13 @@ public interface ProductVariantRepository extends JpaRepository<ProductVariant, 
     @Modifying(clearAutomatically = true)
     @Query("update ProductVariant v set v.active = :active where v.id = :id")
     void updateActiveStatus(@Param("id") Long id, @Param("active") Boolean active);
+
+    @Modifying
+    @Query("""
+            update ProductVariant v
+            set v.finishedStock = v.finishedStock + :delta
+            where v.id = :id and v.finishedStock between :minimum and :maximum
+            """)
+    int adjustFinishedStock(@Param("id") Long id, @Param("delta") int delta,
+                            @Param("minimum") int minimum, @Param("maximum") int maximum);
 }

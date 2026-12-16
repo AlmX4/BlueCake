@@ -13,6 +13,7 @@ import com.bluecake.entity.Payment;
 import com.bluecake.entity.ProductVariant;
 import com.bluecake.enums.OrderStatus;
 import com.bluecake.enums.PaymentStatus;
+import com.bluecake.enums.ProductMovementReason;
 import com.bluecake.exception.BadRequestException;
 import com.bluecake.exception.ConflictException;
 import com.bluecake.exception.ResourceNotFoundException;
@@ -21,6 +22,7 @@ import com.bluecake.repository.CartRepository;
 import com.bluecake.repository.OrderRepository;
 import com.bluecake.repository.PaymentRepository;
 import com.bluecake.security.CurrentUserProvider;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -131,6 +133,36 @@ public class OrderService {
         return orderRepository.findById(id)
                 .map(this::toResponse)
                 .orElseThrow(() -> new ResourceNotFoundException("Order not found"));
+    }
+
+    @Transactional
+    public OrderResponseDTO updateAdminOrderStatus(Long id, OrderStatus requestedStatus) {
+        if (!currentUserProvider.isAdmin()) {
+            throw new AccessDeniedException("Access denied: insufficient permissions");
+        }
+
+        Order order = orderRepository.findByIdForUpdate(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Order not found"));
+        OrderStatus nextStatus = switch (order.getStatus()) {
+            case CONFIRMED -> OrderStatus.IN_PREPARATION;
+            case IN_PREPARATION -> OrderStatus.READY;
+            case READY -> OrderStatus.SHIPPED;
+            case SHIPPED -> OrderStatus.DELIVERED;
+            default -> null;
+        };
+        if (nextStatus == null || nextStatus != requestedStatus) {
+            throw new ConflictException("The requested order status transition is not allowed");
+        }
+
+        LocalDateTime now = LocalDateTime.now(AddressService.BOGOTA_ZONE).truncatedTo(ChronoUnit.SECONDS);
+        switch (nextStatus) {
+            case READY -> inventoryService.recordFinishedProducts(order, ProductMovementReason.PRODUCTION_COMPLETED, now);
+            case SHIPPED -> inventoryService.recordFinishedProducts(order, ProductMovementReason.ORDER_SHIPMENT, now);
+            case DELIVERED -> order.setDeliveredAt(now);
+            default -> { }
+        }
+        order.setStatus(nextStatus);
+        return toResponse(order);
     }
 
     @Transactional(readOnly = true)
