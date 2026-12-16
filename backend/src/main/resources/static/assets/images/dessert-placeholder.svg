@@ -1,6 +1,31 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400">
-    <rect width="640" height="400" fill="#dbeafe"/>
-    <path d="M202 291h236M223 277v-75a18 18 0 0 1 18-18h158a18 18 0 0 1 18 18v75M224 222c20 0 20 14 39 14s19-14 38-14 19 14 38 14 19-14 38-14 19 14 39 14M320 184v-39"
-          fill="none" stroke="#1e3a8a" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
-    <path d="M320 102c-5 11-14 17-14 27a14 14 0 0 0 28 0c0-10-9-16-14-27z" fill="#2563eb"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400" role="img" aria-label="Ilustración de postre BlueCake">
+    <defs>
+        <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#FDF8F2"/>
+            <stop offset="55%" stop-color="#FCE6D8"/>
+            <stop offset="100%" stop-color="#FFE2D4"/>
+        </linearGradient>
+    </defs>
+    <rect width="640" height="400" fill="url(#bg)"/>
+    <circle cx="320" cy="204" r="136" fill="#FFFDF9" fill-opacity="0.82"/>
+    <circle cx="320" cy="204" r="136" fill="none" stroke="#DFC4B2" stroke-width="2"/>
+    <!-- Decorative 4-point sparkles -->
+    <path d="M148 118c2 10 4 12 14 14-10 2-12 4-14 14-2-10-4-12-14-14 10-2 12-4 14-14z" fill="#D95A3A" fill-opacity="0.72"/>
+    <path d="M494 126c1.6 8 3.2 9.6 11.2 11.2-8 1.6-9.6 3.2-11.2 11.2-1.6-8-3.2-9.6-11.2-11.2 8-1.6 9.6-3.2 11.2-11.2z" fill="#1F565A" fill-opacity="0.55"/>
+    <path d="M474 268c1.5 7.5 3 9 10.5 10.5-7.5 1.5-9 3-10.5 10.5-1.5-7.5-3-9-10.5-10.5 7.5-1.5 9-3 10.5-10.5z" fill="#D95A3A" fill-opacity="0.5"/>
+    <!-- Cake stand -->
+    <path d="M188 286h264" stroke="#1F565A" stroke-width="8" stroke-linecap="round"/>
+    <path d="M292 286v22h56v-22M262 316h116" fill="none" stroke="#1F565A" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+    <!-- Lower cake tier -->
+    <rect x="216" y="206" width="208" height="72" rx="16" fill="#FFFDF9" stroke="#1F565A" stroke-width="7"/>
+    <path d="M218 228c16 0 16 14 34 14s18-14 34-14 18 14 34 14 18-14 34-14 18 14 34 14 18-14 34-14"
+          fill="none" stroke="#D95A3A" stroke-width="7" stroke-linecap="round"/>
+    <!-- Upper cake tier -->
+    <rect x="254" y="150" width="132" height="56" rx="14" fill="#FFE2D4" stroke="#1F565A" stroke-width="7"/>
+    <path d="M256 172c14 0 14 12 32 12s18-12 32-12 18 12 32 12 18-12 32-12"
+          fill="none" stroke="#C2482B" stroke-width="6" stroke-linecap="round"/>
+    <!-- Candle & flame -->
+    <path d="M320 150v-30" stroke="#1F565A" stroke-width="7" stroke-linecap="round"/>
+    <path d="M320 84c-7 12-16 20-16 30a16 16 0 0 0 32 0c0-10-9-18-16-30z" fill="#D95A3A"/>
+    <circle cx="320" cy="112" r="5" fill="#FDF8F2"/>
 </svg>

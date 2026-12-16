@@ -11,24 +11,133 @@
 <body>
     <header id="store-header"></header>
     <main class="store-main">
-        <h1>Catálogo de postres</h1>
-        <noscript><p>Activa JavaScript para consultar el catálogo.</p></noscript>
-        <form id="catalog-filters" class="catalog-filters" method="get" role="search" aria-label="Buscar postres" hidden>
-            <div class="form-field">
-                <label for="catalog-name">Nombre del postre</label>
-                <input id="catalog-name" name="name" type="search" maxlength="120">
+        <section class="store-hero" aria-labelledby="catalog-title">
+            <div class="store-hero__content">
+                <p class="store-hero__eyebrow">Pastelería artesanal · Cúcuta</p>
+                <h1 id="catalog-title">
+                    Postres artesanales
+                    <span class="store-hero__title-accent">horneados bajo pedido</span>
+                </h1>
+                <p class="store-hero__subtitle">Elaboramos cada torta y cheesecake con ingredientes frescos seleccionados. Domicilios en Cúcuta con mínimo 48 horas de anticipación.</p>
+                <div class="store-hero__actions">
+                    <a class="button store-hero__cta" href="#catalog-section">Explorar catálogo</a>
+                    <span class="store-hero__note">Domicilio fijo $ 5.000</span>
+                </div>
             </div>
-            <div class="form-field">
-                <label for="catalog-category">Categoría</label>
-                <select id="catalog-category" name="categoryId">
-                    <option value="">Todas las categorías</option>
-                </select>
+            <div class="store-hero__media">
+                <div class="store-hero__frame">
+                    <img class="store-hero__image" src="assets/images/hero-bakery.jpg"
+                         alt="Torta de chocolate y cheesecake de frutos rojos sobre bases artesanales de cerámica">
+                </div>
+                <svg class="sparkle-accent sparkle-accent--hero-1" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                    <path d="M12 2L14.4 9.6L22 12L14.4 14.4L12 22L9.6 14.4L2 12L9.6 9.6Z"/>
+                </svg>
+                <svg class="sparkle-accent sparkle-accent--hero-2" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                    <path d="M12 2L14.4 9.6L22 12L14.4 14.4L12 22L9.6 14.4L2 12L9.6 9.6Z"/>
+                </svg>
+                <svg class="sparkle-accent sparkle-accent--hero-3" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                    <path d="M12 2L14.4 9.6L22 12L14.4 14.4L12 22L9.6 14.4L2 12L9.6 9.6Z"/>
+                </svg>
             </div>
-            <button type="submit" class="button">Buscar</button>
-        </form>
-        <p id="category-feedback" class="message message--warning" role="status" hidden></p>
-        <p id="catalog-feedback" class="message" role="status" hidden></p>
-        <section id="catalog-results" class="store-grid" aria-label="Postres del catálogo" aria-busy="false"></section>
+        </section>
+
+        <section class="store-highlights" aria-label="Promesa artesanal BlueCake">
+            <article class="store-highlight" data-reveal style="--reveal-delay: 0ms;">
+                <h2 class="store-highlight__title">Horneado bajo pedido</h2>
+                <p class="store-highlight__text">Sin stock congelado; se prepara al confirmar tu compra.</p>
+            </article>
+            <article class="store-highlight" data-reveal style="--reveal-delay: 60ms;">
+                <h2 class="store-highlight__title">Domicilio en Cúcuta</h2>
+                <p class="store-highlight__text">Tarifa fija de $ 5.000 directo a tu dirección.</p>
+            </article>
+            <article class="store-highlight" data-reveal style="--reveal-delay: 120ms;">
+                <h2 class="store-highlight__title">Anticipación de 48 horas</h2>
+                <p class="store-highlight__text">Programa fecha y hora exacta para tu celebración.</p>
+            </article>
+        </section>
+
+        <section id="how-to-order" class="how-to-order" aria-labelledby="how-to-order-title">
+            <div class="wave-divider wave-divider--top" aria-hidden="true">
+                <svg viewBox="0 0 1200 72" preserveAspectRatio="none" focusable="false">
+                    <path d="M0,72 L0,36 C120,4 220,66 360,34 C500,2 620,68 780,36 C930,6 1060,62 1200,28 L1200,72 Z"/>
+                </svg>
+            </div>
+            <div class="how-to-order__band">
+                <svg class="sparkle-accent sparkle-accent--band-1" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                    <path d="M12 2L14.4 9.6L22 12L14.4 14.4L12 22L9.6 14.4L2 12L9.6 9.6Z"/>
+                </svg>
+                <svg class="sparkle-accent sparkle-accent--band-2" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                    <path d="M12 2L14.4 9.6L22 12L14.4 14.4L12 22L9.6 14.4L2 12L9.6 9.6Z"/>
+                </svg>
+                <div class="how-to-order__header" data-reveal>
+                    <p class="how-to-order__eyebrow">Proceso simple</p>
+                    <h2 id="how-to-order-title">Cómo pedir</h2>
+                </div>
+                <ol class="how-to-order__steps">
+                    <li class="order-step order-step--copy-first" data-reveal style="--reveal-delay: 0ms;">
+                        <div class="order-step__copy">
+                            <h3 class="order-step__title">Elige</h3>
+                            <p class="order-step__desc">Explora la vitrina artesanal y selecciona el postre ideal para tu ocasión.</p>
+                        </div>
+                        <span class="order-step__line" aria-hidden="true"></span>
+                        <span class="order-step__badge" aria-hidden="true">1</span>
+                    </li>
+                    <li class="order-step order-step--badge-first" data-reveal style="--reveal-delay: 60ms;">
+                        <div class="order-step__copy">
+                            <h3 class="order-step__title">Personaliza</h3>
+                            <p class="order-step__desc">Escoge tamaño, sabor y cantidad disponible para agregarlo a tu carrito.</p>
+                        </div>
+                        <span class="order-step__line" aria-hidden="true"></span>
+                        <span class="order-step__badge" aria-hidden="true">2</span>
+                    </li>
+                    <li class="order-step order-step--copy-first" data-reveal style="--reveal-delay: 120ms;">
+                        <div class="order-step__copy">
+                            <h3 class="order-step__title">Programa</h3>
+                            <p class="order-step__desc">Selecciona tu dirección en Cúcuta y fecha de entrega con mínimo 48 horas.</p>
+                        </div>
+                        <span class="order-step__line" aria-hidden="true"></span>
+                        <span class="order-step__badge" aria-hidden="true">3</span>
+                    </li>
+                    <li class="order-step order-step--badge-first" data-reveal style="--reveal-delay: 180ms;">
+                        <div class="order-step__copy">
+                            <h3 class="order-step__title">Disfruta</h3>
+                            <p class="order-step__desc">Confirma tu pedido y recíbelo recién horneado en la puerta de tu casa.</p>
+                        </div>
+                        <span class="order-step__line" aria-hidden="true"></span>
+                        <span class="order-step__badge" aria-hidden="true">4</span>
+                    </li>
+                </ol>
+            </div>
+            <div class="wave-divider wave-divider--bottom" aria-hidden="true">
+                <svg viewBox="0 0 1200 72" preserveAspectRatio="none" focusable="false">
+                    <path d="M0,0 L0,38 C140,68 260,8 420,40 C580,70 700,10 860,42 C1000,68 1110,16 1200,36 L1200,0 Z"/>
+                </svg>
+            </div>
+        </section>
+
+        <section id="catalog-section" class="catalog-section" aria-labelledby="catalog-section-title">
+            <div class="catalog-section__header" data-reveal>
+                <p class="catalog-section__eyebrow">Vitrina artesanal</p>
+                <h2 id="catalog-section-title">Nuestros postres</h2>
+            </div>
+            <noscript><p class="message message--error">Activa JavaScript para consultar el catálogo.</p></noscript>
+            <form id="catalog-filters" class="catalog-filters" method="get" role="search" aria-label="Buscar postres" data-reveal hidden>
+                <div class="form-field">
+                    <label for="catalog-name">Nombre del postre</label>
+                    <input id="catalog-name" name="name" type="search" maxlength="120" placeholder="Ej. Chocolate, frutos rojos…">
+                </div>
+                <div class="form-field">
+                    <label for="catalog-category">Categoría</label>
+                    <select id="catalog-category" name="categoryId">
+                        <option value="">Todas las categorías</option>
+                    </select>
+                </div>
+                <button type="submit" class="button">Buscar</button>
+            </form>
+            <p id="category-feedback" class="message message--warning" role="status" hidden></p>
+            <p id="catalog-feedback" class="message" role="status" hidden></p>
+            <section id="catalog-results" class="store-grid" aria-label="Postres del catálogo" aria-busy="false"></section>
+        </section>
     </main>
     <footer id="store-footer"></footer>
     <script type="module" src="js/store/catalog.js"></script>

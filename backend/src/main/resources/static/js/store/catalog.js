@@ -1,5 +1,5 @@
 import { request } from "../common/api.js";
-import { renderStoreFooter, renderStoreHeader } from "../common/layout.js";
+import { initScrollReveal, renderStoreFooter, renderStoreHeader } from "../common/layout.js";
 import { appPath, formatCop } from "../common/utils.js";
 
 import { createProductImage } from "./product-image.js";
@@ -21,24 +21,52 @@ function showFeedback(message, isError = false) {
 
 function renderProducts(products) {
     results.replaceChildren();
-    for (const product of products) {
+    products.forEach((product, index) => {
         const card = document.createElement("article");
         card.className = "card catalog-card";
-        const heading = document.createElement("h2");
-        const category = document.createElement("p");
-        const price = document.createElement("p");
+        card.setAttribute("data-reveal", "");
+        card.style.setProperty("--reveal-delay", `${(index % 4) * 60}ms`);
+
+        const media = document.createElement("div");
+        media.className = "catalog-card__media";
         const availability = document.createElement("p");
+        availability.className = `status-pill catalog-card__status ${
+            product.available ? "catalog-card__status--available" : "catalog-card__status--unavailable"
+        }`;
+        availability.textContent = product.available ? "Disponible" : "No disponible";
+        media.append(createProductImage(product), availability);
+
+        const body = document.createElement("div");
+        body.className = "catalog-card__body";
+        const category = document.createElement("p");
+        category.className = "catalog-card__category";
+        category.textContent = product.categoryName;
+
+        const heading = document.createElement("h3");
+        heading.className = "catalog-card__title";
         const detailLink = document.createElement("a");
+        detailLink.className = "catalog-card__link";
         detailLink.href = appPath(`/pages/product.html?id=${product.id}`);
         detailLink.textContent = product.name;
         heading.append(detailLink);
-        category.textContent = product.categoryName;
-        price.textContent = product.minPrice === null ? "Precio no disponible" : `Desde ${formatCop(product.minPrice)}`;
-        availability.textContent = product.available ? "Disponible" : "No disponible";
-        card.append(createProductImage(product), heading, category, price, availability);
-        results.append(card);
-    }
 
+        const footer = document.createElement("div");
+        footer.className = "catalog-card__footer";
+        const price = document.createElement("p");
+        price.className = "catalog-card__price";
+        price.textContent = product.minPrice === null ? "Precio no disponible" : `Desde ${formatCop(product.minPrice)}`;
+        const cue = document.createElement("span");
+        cue.className = "catalog-card__cue";
+        cue.setAttribute("aria-hidden", "true");
+        cue.textContent = "Ver opciones →";
+        footer.append(price, cue);
+
+        body.append(category, heading, footer);
+        card.append(media, body);
+        results.append(card);
+    });
+
+    initScrollReveal(results);
     showFeedback(products.length ? "" : "No se encontraron postres con esos filtros.");
 }
 
@@ -99,6 +127,7 @@ async function searchProducts() {
 
 renderStoreHeader(document.querySelector("#store-header"));
 renderStoreFooter(document.querySelector("#store-footer"));
+initScrollReveal(document);
 nameInput.value = (initialFilters.get("name") ?? "").slice(0, 120);
 showFeedback("Cargando postres…");
 await loadCategories();
@@ -108,4 +137,5 @@ form.addEventListener("submit", (event) => {
 });
 categorySelect.addEventListener("change", () => void searchProducts());
 form.hidden = false;
+initScrollReveal(form.parentElement ?? document);
 void searchProducts();
