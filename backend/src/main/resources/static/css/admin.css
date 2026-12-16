@@ -189,3 +189,38 @@
     font-variant-numeric: tabular-nums;
     text-align: right;
 }
+
+.inventory-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    margin: 0 0 var(--space-4);
+    border-bottom: 1px solid var(--color-border);
+}
+
+.inventory-tab {
+    padding: var(--space-2) var(--space-4);
+    border: 1px solid var(--color-border);
+    border-bottom: 0;
+    border-radius: var(--radius) var(--radius) 0 0;
+    background: var(--color-surface);
+    color: var(--color-text);
+    font: inherit;
+    cursor: pointer;
+}
+
+.inventory-tab[aria-selected="true"] {
+    background: var(--color-primary-light);
+    color: var(--color-primary-dark);
+    border-color: var(--color-primary);
+    font-weight: 700;
+}
+
+.inventory-tab:focus-visible {
+    outline: 2px solid var(--color-primary-dark);
+    outline-offset: 2px;
+}
+
+.inventory-panel[hidden] {
+    display: none;
+}

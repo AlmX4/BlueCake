@@ -1,7 +1,7 @@
 import { ApiError, request } from "../common/api.js";
 import { requireRole } from "../common/auth.js";
 import { renderAdminLayout } from "../common/layout.js";
-import { appPath, isPositiveDecimal, isPositiveInteger } from "../common/utils.js";
+import { appPath, formatDate, isPositiveDecimal, isPositiveInteger } from "../common/utils.js";
 
 const UNIT_LABELS = new Map([
     ["GRAM", "Gramos"],
@@ -12,6 +12,24 @@ const UNIT_LABELS = new Map([
 const REASONS_BY_TYPE = new Map([
     ["IN", [["RESTOCK", "Reposición"], ["ADJUSTMENT", "Ajuste"]]],
     ["OUT", [["ADJUSTMENT", "Ajuste"], ["WASTE", "Pérdida o desperdicio"]]]
+]);
+
+const TYPE_LABELS = new Map([
+    ["IN", "Entrada"],
+    ["OUT", "Salida"]
+]);
+
+const INGREDIENT_REASON_LABELS = new Map([
+    ["RESTOCK", "Reposición"],
+    ["ADJUSTMENT", "Ajuste"],
+    ["WASTE", "Pérdida o desperdicio"],
+    ["ORDER_CONFIRMATION", "Confirmación de pedido"],
+    ["ORDER_CANCELLATION", "Cancelación de pedido"]
+]);
+
+const PRODUCT_REASON_LABELS = new Map([
+    ["PRODUCTION_COMPLETED", "Producción completada"],
+    ["ORDER_SHIPMENT", "Envío de pedido"]
 ]);
 
 const NUMBER_FORMAT = new Intl.NumberFormat("es-CO", {
@@ -35,6 +53,13 @@ const descriptionInput = document.getElementById("movement-description");
 const submitButton = document.getElementById("submit-button");
 const listMessage = document.getElementById("list-message");
 const tableBody = document.getElementById("ingredients-body");
+const finishedMessage = document.getElementById("finished-message");
+const finishedBody = document.getElementById("finished-body");
+const ingredientHistoryMessage = document.getElementById("ingredient-history-message");
+const ingredientHistoryBody = document.getElementById("ingredient-history-body");
+const productHistoryMessage = document.getElementById("product-history-message");
+const productHistoryBody = document.getElementById("product-history-body");
+const tabButtons = Array.from(document.querySelectorAll(".inventory-tab"));
 
 let ingredients = [];
 let requestedIngredientId = readRequestedIngredientId();
@@ -60,8 +85,73 @@ function formatStock(stock) {
     return Number.isFinite(stock) ? NUMBER_FORMAT.format(stock) : "0";
 }
 
+function formatUnit(unit) {
+    return UNIT_LABELS.get(unit) ?? unit ?? "—";
+}
+
 function unitLabel(ingredient) {
-    return UNIT_LABELS.get(ingredient.unitOfMeasure) ?? ingredient.unitOfMeasure;
+    return formatUnit(ingredient?.unitOfMeasure);
+}
+
+function typeLabel(type) {
+    return TYPE_LABELS.get(type) ?? type ?? "—";
+}
+
+function ingredientReasonLabel(reason) {
+    return INGREDIENT_REASON_LABELS.get(reason) ?? reason ?? "—";
+}
+
+function productReasonLabel(reason) {
+    return PRODUCT_REASON_LABELS.get(reason) ?? reason ?? "—";
+}
+
+function appendCell(row, value) {
+    const cell = document.createElement("td");
+    cell.textContent = value;
+    row.append(cell);
+}
+
+function activateTab(tabId, focus = false) {
+    const selected = tabButtons.find((button) => button.id === tabId);
+    if (!selected) {
+        return;
+    }
+
+    for (const button of tabButtons) {
+        const active = button === selected;
+        button.setAttribute("aria-selected", active ? "true" : "false");
+        button.tabIndex = active ? 0 : -1;
+        const panel = document.getElementById(button.getAttribute("aria-controls"));
+        if (panel) {
+            panel.hidden = !active;
+        }
+    }
+
+    if (focus) {
+        selected.focus();
+    }
+}
+
+function initializeTabs() {
+    tabButtons.forEach((button, index) => {
+        button.addEventListener("click", () => activateTab(button.id));
+        button.addEventListener("keydown", (event) => {
+            let targetIndex = null;
+            if (event.key === "ArrowRight") {
+                targetIndex = (index + 1) % tabButtons.length;
+            } else if (event.key === "ArrowLeft") {
+                targetIndex = (index - 1 + tabButtons.length) % tabButtons.length;
+            } else if (event.key === "Home") {
+                targetIndex = 0;
+            } else if (event.key === "End") {
+                targetIndex = tabButtons.length - 1;
+            }
+            if (targetIndex !== null) {
+                event.preventDefault();
+                activateTab(tabButtons[targetIndex].id, true);
+            }
+        });
+    });
 }
 
 function selectedIngredient() {
@@ -132,6 +222,7 @@ function createActionButton(label, onClick) {
 }
 
 function selectForMovement(ingredient) {
+    activateTab("tab-manual");
     ingredientSelect.value = String(ingredient.id);
     updateIngredientHint();
     hideMessage(formMessage);
@@ -179,6 +270,101 @@ async function loadIngredients() {
     } catch (error) {
         const text = error instanceof ApiError ? error.message : "No fue posible cargar los ingredientes.";
         showMessage(listMessage, text, "error");
+    }
+}
+
+async function loadFinishedProducts() {
+    showMessage(finishedMessage, "Cargando postres terminados...");
+    try {
+        const data = await request("/admin/inventory/finished-products", { authenticated: true });
+        const items = Array.isArray(data) ? data : [];
+        finishedBody.replaceChildren();
+        if (!items.length) {
+            showMessage(finishedMessage, "No hay variantes registradas.");
+            return;
+        }
+
+        hideMessage(finishedMessage);
+        for (const item of items) {
+            const row = document.createElement("tr");
+            const orders = Array.isArray(item.orders) ? item.orders : [];
+            const orderSummary = orders.length
+                ? orders.map((order) => `Pedido #${order.orderId}: ${order.quantity}`).join(" · ")
+                : "Sin pedidos listos";
+            appendCell(row, item.productName);
+            appendCell(row, item.size);
+            appendCell(row, item.flavor);
+            appendCell(row, formatStock(item.finishedStock));
+            appendCell(row, orderSummary);
+            finishedBody.append(row);
+        }
+    } catch (error) {
+        finishedBody.replaceChildren();
+        const text = error instanceof ApiError ? error.message : "No fue posible cargar los postres terminados.";
+        showMessage(finishedMessage, text, "error");
+    }
+}
+
+async function loadIngredientHistory() {
+    showMessage(ingredientHistoryMessage, "Cargando historial de ingredientes...");
+    try {
+        const data = await request("/admin/inventory/ingredient-movements", { authenticated: true });
+        const items = Array.isArray(data) ? data : [];
+        ingredientHistoryBody.replaceChildren();
+        if (!items.length) {
+            showMessage(ingredientHistoryMessage, "Aún no hay movimientos de ingredientes.");
+            return;
+        }
+
+        hideMessage(ingredientHistoryMessage);
+        for (const item of items) {
+            const row = document.createElement("tr");
+            appendCell(row, formatDate(item.createdAt));
+            appendCell(row, item.ingredientName);
+            appendCell(row, typeLabel(item.type));
+            appendCell(row, ingredientReasonLabel(item.reason));
+            appendCell(row, formatStock(item.quantity));
+            appendCell(row, formatUnit(item.unitOfMeasure));
+            appendCell(row, item.orderId ? `#${item.orderId}` : "—");
+            appendCell(row, item.description);
+            ingredientHistoryBody.append(row);
+        }
+    } catch (error) {
+        ingredientHistoryBody.replaceChildren();
+        const text = error instanceof ApiError ? error.message : "No fue posible cargar el historial de ingredientes.";
+        showMessage(ingredientHistoryMessage, text, "error");
+    }
+}
+
+async function loadProductHistory() {
+    showMessage(productHistoryMessage, "Cargando historial de productos...");
+    try {
+        const data = await request("/admin/inventory/product-movements", { authenticated: true });
+        const items = Array.isArray(data) ? data : [];
+        productHistoryBody.replaceChildren();
+        if (!items.length) {
+            showMessage(productHistoryMessage, "Aún no hay movimientos de productos.");
+            return;
+        }
+
+        hideMessage(productHistoryMessage);
+        for (const item of items) {
+            const row = document.createElement("tr");
+            appendCell(row, formatDate(item.createdAt));
+            appendCell(row, `#${item.orderId}`);
+            appendCell(row, item.productName);
+            appendCell(row, item.size);
+            appendCell(row, item.flavor);
+            appendCell(row, typeLabel(item.type));
+            appendCell(row, productReasonLabel(item.reason));
+            appendCell(row, formatStock(item.quantity));
+            appendCell(row, item.description);
+            productHistoryBody.append(row);
+        }
+    } catch (error) {
+        productHistoryBody.replaceChildren();
+        const text = error instanceof ApiError ? error.message : "No fue posible cargar el historial de productos.";
+        showMessage(productHistoryMessage, text, "error");
     }
 }
 
@@ -281,7 +467,7 @@ async function handleSubmit(event) {
         descriptionInput.value = "";
         markInvalid(quantityInput, false);
         markInvalid(descriptionInput, false);
-        await loadIngredients();
+        await Promise.all([loadIngredients(), loadIngredientHistory()]);
     } catch (error) {
         const text = error instanceof ApiError ? error.message : "No fue posible registrar el movimiento.";
         showMessage(formMessage, text, "error");
@@ -305,6 +491,7 @@ function initialize() {
     }
 
     content.hidden = false;
+    initializeTabs();
     renderReasons();
     form.addEventListener("submit", handleSubmit);
     typeSelect.addEventListener("change", renderReasons);
@@ -312,7 +499,14 @@ function initialize() {
     quantityInput.addEventListener("input", () => markInvalid(quantityInput, false));
     descriptionInput.addEventListener("input", () => markInvalid(descriptionInput, false));
 
+    if (requestedIngredientId) {
+        activateTab("tab-manual");
+    }
+
     loadIngredients();
+    loadFinishedProducts();
+    loadIngredientHistory();
+    loadProductHistory();
 }
 
 initialize();

@@ -1,7 +1,10 @@
 package com.bluecake.service;
 
+import com.bluecake.dto.inventory.FinishedOrderResponseDTO;
+import com.bluecake.dto.inventory.FinishedStockResponseDTO;
 import com.bluecake.dto.inventory.IngredientMovementRequestDTO;
 import com.bluecake.dto.inventory.IngredientMovementResponseDTO;
+import com.bluecake.dto.inventory.ProductMovementResponseDTO;
 import com.bluecake.entity.Ingredient;
 import com.bluecake.entity.IngredientMovement;
 import com.bluecake.entity.Order;
@@ -11,6 +14,7 @@ import com.bluecake.entity.ProductVariant;
 import com.bluecake.entity.RecipeDetail;
 import com.bluecake.enums.IngredientMovementReason;
 import com.bluecake.enums.MovementType;
+import com.bluecake.enums.OrderStatus;
 import com.bluecake.enums.ProductMovementReason;
 import com.bluecake.enums.UnitOfMeasure;
 import com.bluecake.exception.BadRequestException;
@@ -128,6 +132,65 @@ public class InventoryService {
                 LocalDateTime.now(BOGOTA_ZONE));
 
         return toResponse(ingredientMovementRepository.save(movement));
+    }
+
+    /**
+     * Returns the immutable ingredient movement history, newest first.
+     */
+    @Transactional(readOnly = true)
+    public List<IngredientMovementResponseDTO> listIngredientMovements() {
+        return ingredientMovementRepository.findAllByOrderByCreatedAtDescIdDesc().stream()
+                .map(this::toResponse)
+                .toList();
+    }
+
+    /**
+     * Returns the immutable finished-product movement history, newest first.
+     */
+    @Transactional(readOnly = true)
+    public List<ProductMovementResponseDTO> listProductMovements() {
+        return productMovementRepository.findAllByOrderByCreatedAtDescIdDesc().stream()
+                .map(this::toProductMovementResponse)
+                .toList();
+    }
+
+    /**
+     * Returns the current finished stock of every variant and the READY orders that hold it.
+     * The stock is read from product_variants; it is not recalculated from movements.
+     */
+    @Transactional(readOnly = true)
+    public List<FinishedStockResponseDTO> listFinishedStock() {
+        Map<Long, Map<Long, Integer>> readyOrdersByVariant = new HashMap<>();
+        for (ProductMovement movement : productMovementRepository.findAllByOrderByCreatedAtDescIdDesc()) {
+            OrderItem item = movement.getOrderItem();
+            if (movement.getType() == MovementType.IN
+                    && movement.getReason() == ProductMovementReason.PRODUCTION_COMPLETED
+                    && item.getOrder().getStatus() == OrderStatus.READY) {
+                readyOrdersByVariant
+                        .computeIfAbsent(item.getProductVariant().getId(), ignored -> new TreeMap<>())
+                        .merge(item.getOrder().getId(), movement.getQuantity(), Integer::sum);
+            }
+        }
+
+        return productVariantRepository.findAllByOrderByIdAsc().stream()
+                .sorted(Comparator
+                        .comparing((ProductVariant variant) -> variant.getProduct().getName(),
+                                String.CASE_INSENSITIVE_ORDER)
+                        .thenComparing(ProductVariant::getSize, String.CASE_INSENSITIVE_ORDER)
+                        .thenComparing(ProductVariant::getFlavor, String.CASE_INSENSITIVE_ORDER)
+                        .thenComparing(ProductVariant::getId))
+                .map(variant -> new FinishedStockResponseDTO(
+                        variant.getId(),
+                        variant.getProduct().getName(),
+                        variant.getSize(),
+                        variant.getFlavor(),
+                        variant.getFinishedStock(),
+                        readyOrdersByVariant
+                                .getOrDefault(variant.getId(), Map.<Long, Integer>of())
+                                .entrySet().stream()
+                                .map(entry -> new FinishedOrderResponseDTO(entry.getKey(), entry.getValue()))
+                                .toList()))
+                .toList();
     }
 
     /**
@@ -537,6 +600,23 @@ public class InventoryService {
             throw new BadRequestException("Description must not exceed 255 characters");
         }
         return normalized;
+    }
+
+    private ProductMovementResponseDTO toProductMovementResponse(ProductMovement movement) {
+        OrderItem item = movement.getOrderItem();
+        return new ProductMovementResponseDTO(
+                movement.getId(),
+                item.getId(),
+                item.getOrder().getId(),
+                item.getProductVariant().getId(),
+                item.getProductName(),
+                item.getSize(),
+                item.getFlavor(),
+                movement.getType(),
+                movement.getReason(),
+                movement.getQuantity(),
+                movement.getDescription(),
+                movement.getCreatedAt());
     }
 
     private IngredientMovementResponseDTO toResponse(IngredientMovement movement) {

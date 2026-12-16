@@ -1,10 +1,14 @@
 package com.bluecake.controller;
 
 import com.bluecake.config.SecurityConfig;
+import com.bluecake.dto.inventory.FinishedOrderResponseDTO;
+import com.bluecake.dto.inventory.FinishedStockResponseDTO;
 import com.bluecake.dto.inventory.IngredientMovementRequestDTO;
 import com.bluecake.dto.inventory.IngredientMovementResponseDTO;
+import com.bluecake.dto.inventory.ProductMovementResponseDTO;
 import com.bluecake.enums.IngredientMovementReason;
 import com.bluecake.enums.MovementType;
+import com.bluecake.enums.ProductMovementReason;
 import com.bluecake.enums.UnitOfMeasure;
 import com.bluecake.exception.BadRequestException;
 import com.bluecake.exception.ConflictException;
@@ -27,6 +31,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
@@ -221,6 +226,116 @@ class InventoryControllerTest {
 
         mockMvc.perform(get("/js/admin/inventory.js"))
                 .andExpect(status().isOk());
+    }
+
+    @Test
+    void shouldReturn401WhenUnauthenticatedForInventoryQueries() throws Exception {
+        for (String path : List.of(
+                "/api/admin/inventory/ingredient-movements",
+                "/api/admin/inventory/product-movements",
+                "/api/admin/inventory/finished-products")) {
+            mockMvc.perform(get(path))
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(jsonPath("$.status").value(401));
+        }
+    }
+
+    @Test
+    @WithMockUser(roles = "CLIENT")
+    void shouldReturn403ForClientRoleOnInventoryQueries() throws Exception {
+        for (String path : List.of(
+                "/api/admin/inventory/ingredient-movements",
+                "/api/admin/inventory/product-movements",
+                "/api/admin/inventory/finished-products")) {
+            mockMvc.perform(get(path))
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.status").value(403));
+        }
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void shouldReturnEmptyListsForInventoryQueries() throws Exception {
+        when(inventoryService.listIngredientMovements()).thenReturn(List.of());
+        when(inventoryService.listProductMovements()).thenReturn(List.of());
+        when(inventoryService.listFinishedStock()).thenReturn(List.of());
+
+        mockMvc.perform(get("/api/admin/inventory/ingredient-movements"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$").isEmpty());
+        mockMvc.perform(get("/api/admin/inventory/product-movements"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$").isEmpty());
+        mockMvc.perform(get("/api/admin/inventory/finished-products"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$").isEmpty());
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void shouldListIngredientMovements() throws Exception {
+        when(inventoryService.listIngredientMovements()).thenReturn(List.of(
+                new IngredientMovementResponseDTO(9L, 1L, "Harina", UnitOfMeasure.GRAM, 5L,
+                        MovementType.OUT, IngredientMovementReason.ORDER_CONFIRMATION, 250.5,
+                        "Order confirmation #5", LocalDateTime.of(2026, 12, 15, 10, 30))));
+
+        mockMvc.perform(get("/api/admin/inventory/ingredient-movements"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(9))
+                .andExpect(jsonPath("$[0].ingredientId").value(1))
+                .andExpect(jsonPath("$[0].ingredientName").value("Harina"))
+                .andExpect(jsonPath("$[0].unitOfMeasure").value("GRAM"))
+                .andExpect(jsonPath("$[0].orderId").value(5))
+                .andExpect(jsonPath("$[0].type").value("OUT"))
+                .andExpect(jsonPath("$[0].reason").value("ORDER_CONFIRMATION"))
+                .andExpect(jsonPath("$[0].quantity").value(250.5))
+                .andExpect(jsonPath("$[0].description").value("Order confirmation #5"));
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void shouldListProductMovements() throws Exception {
+        when(inventoryService.listProductMovements()).thenReturn(List.of(
+                new ProductMovementResponseDTO(12L, 21L, 5L, 7L, "Torta histórica",
+                        "Grande", "Vainilla", MovementType.IN,
+                        ProductMovementReason.PRODUCTION_COMPLETED, 3,
+                        "Production completed for order #5",
+                        LocalDateTime.of(2026, 12, 15, 11, 0))));
+
+        mockMvc.perform(get("/api/admin/inventory/product-movements"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(12))
+                .andExpect(jsonPath("$[0].orderItemId").value(21))
+                .andExpect(jsonPath("$[0].orderId").value(5))
+                .andExpect(jsonPath("$[0].variantId").value(7))
+                .andExpect(jsonPath("$[0].productName").value("Torta histórica"))
+                .andExpect(jsonPath("$[0].size").value("Grande"))
+                .andExpect(jsonPath("$[0].flavor").value("Vainilla"))
+                .andExpect(jsonPath("$[0].type").value("IN"))
+                .andExpect(jsonPath("$[0].reason").value("PRODUCTION_COMPLETED"))
+                .andExpect(jsonPath("$[0].quantity").value(3))
+                .andExpect(jsonPath("$[0].description").value("Production completed for order #5"));
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void shouldListFinishedProductsWithReadyOrders() throws Exception {
+        when(inventoryService.listFinishedStock()).thenReturn(List.of(
+                new FinishedStockResponseDTO(7L, "Torta", "Grande", "Vainilla", 4,
+                        List.of(new FinishedOrderResponseDTO(5L, 2),
+                                new FinishedOrderResponseDTO(6L, 2)))));
+
+        mockMvc.perform(get("/api/admin/inventory/finished-products"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].variantId").value(7))
+                .andExpect(jsonPath("$[0].productName").value("Torta"))
+                .andExpect(jsonPath("$[0].size").value("Grande"))
+                .andExpect(jsonPath("$[0].flavor").value("Vainilla"))
+                .andExpect(jsonPath("$[0].finishedStock").value(4))
+                .andExpect(jsonPath("$[0].orders[0].orderId").value(5))
+                .andExpect(jsonPath("$[0].orders[0].quantity").value(2))
+                .andExpect(jsonPath("$[0].orders[1].orderId").value(6))
+                .andExpect(jsonPath("$[0].orders[1].quantity").value(2));
     }
 
     private String validPayload() {

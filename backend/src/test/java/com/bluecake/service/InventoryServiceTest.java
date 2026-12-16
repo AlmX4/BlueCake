@@ -1,21 +1,28 @@
 package com.bluecake.service;
 
+import com.bluecake.dto.inventory.FinishedStockResponseDTO;
 import com.bluecake.dto.inventory.IngredientMovementRequestDTO;
 import com.bluecake.dto.inventory.IngredientMovementResponseDTO;
+import com.bluecake.dto.inventory.ProductMovementResponseDTO;
 import com.bluecake.entity.Ingredient;
 import com.bluecake.entity.IngredientMovement;
 import com.bluecake.entity.Order;
+import com.bluecake.entity.OrderItem;
 import com.bluecake.entity.Product;
+import com.bluecake.entity.ProductMovement;
 import com.bluecake.entity.ProductVariant;
 import com.bluecake.entity.RecipeDetail;
 import com.bluecake.enums.IngredientMovementReason;
 import com.bluecake.enums.MovementType;
+import com.bluecake.enums.OrderStatus;
+import com.bluecake.enums.ProductMovementReason;
 import com.bluecake.enums.UnitOfMeasure;
 import com.bluecake.exception.BadRequestException;
 import com.bluecake.exception.ConflictException;
 import com.bluecake.exception.ResourceNotFoundException;
 import com.bluecake.repository.IngredientMovementRepository;
 import com.bluecake.repository.IngredientRepository;
+import com.bluecake.repository.ProductMovementRepository;
 import com.bluecake.repository.ProductVariantRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -26,8 +33,10 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -53,6 +62,9 @@ class InventoryServiceTest {
 
     @Mock
     private ProductVariantRepository productVariantRepository;
+
+    @Mock
+    private ProductMovementRepository productMovementRepository;
 
     @Mock
     private jakarta.persistence.EntityManager entityManager;
@@ -546,10 +558,167 @@ class InventoryServiceTest {
         verify(ingredientMovementRepository, never()).save(any());
     }
 
+    @Test
+    void listIngredientMovementsShouldMapManualAndAutomaticAttempts() {
+        Ingredient ingredient = buildIngredient(1L, "Harina", UnitOfMeasure.GRAM, 100.0);
+        Order order = buildOrder(10L, OrderStatus.CONFIRMED);
+        LocalDateTime firstDate = LocalDateTime.of(2026, 12, 15, 10, 0);
+        LocalDateTime secondDate = LocalDateTime.of(2026, 12, 15, 11, 0);
+        IngredientMovement automatic = buildIngredientMovement(2L, ingredient, order,
+                MovementType.OUT, IngredientMovementReason.ORDER_CONFIRMATION, 2.5,
+                "Order confirmation #10", firstDate);
+        IngredientMovement manual = buildIngredientMovement(1L, ingredient, null,
+                MovementType.IN, IngredientMovementReason.RESTOCK, 5.0, "Compra", secondDate);
+        when(ingredientMovementRepository.findAllByOrderByCreatedAtDescIdDesc())
+                .thenReturn(List.of(manual, automatic));
+
+        List<IngredientMovementResponseDTO> result = inventoryService.listIngredientMovements();
+
+        assertEquals(2, result.size());
+        assertNull(result.get(0).getOrderId());
+        assertEquals(MovementType.IN, result.get(0).getType());
+        assertEquals(IngredientMovementReason.RESTOCK, result.get(0).getReason());
+        assertEquals("Harina", result.get(0).getIngredientName());
+        assertEquals(UnitOfMeasure.GRAM, result.get(0).getUnitOfMeasure());
+        assertEquals(5.0, result.get(0).getQuantity());
+        assertEquals(secondDate, result.get(0).getCreatedAt());
+        assertEquals(10L, result.get(1).getOrderId());
+        assertEquals(MovementType.OUT, result.get(1).getType());
+        assertEquals(IngredientMovementReason.ORDER_CONFIRMATION, result.get(1).getReason());
+        verify(ingredientMovementRepository, never()).save(any());
+    }
+
+    @Test
+    void listProductMovementsShouldUseHistoricalOrderItemData() {
+        Product product = buildProduct(10L, true);
+        ProductVariant variant = buildVariant(11L, true, product);
+        Order order = buildOrder(20L, OrderStatus.READY);
+        OrderItem item = buildOrderItem(30L, variant, "Torta histórica", "Grande", "Vainilla", 2);
+        order.addItem(item);
+        LocalDateTime createdAt = LocalDateTime.of(2026, 12, 15, 12, 0);
+        ProductMovement movement = buildProductMovement(40L, item, MovementType.IN,
+                ProductMovementReason.PRODUCTION_COMPLETED, 2, "Producción completada", createdAt);
+        when(productMovementRepository.findAllByOrderByCreatedAtDescIdDesc())
+                .thenReturn(List.of(movement));
+
+        List<ProductMovementResponseDTO> result = inventoryService.listProductMovements();
+
+        assertEquals(1, result.size());
+        ProductMovementResponseDTO dto = result.get(0);
+        assertEquals(40L, dto.id());
+        assertEquals(30L, dto.orderItemId());
+        assertEquals(20L, dto.orderId());
+        assertEquals(11L, dto.variantId());
+        assertEquals("Torta histórica", dto.productName());
+        assertEquals("Grande", dto.size());
+        assertEquals("Vainilla", dto.flavor());
+        assertEquals(MovementType.IN, dto.type());
+        assertEquals(ProductMovementReason.PRODUCTION_COMPLETED, dto.reason());
+        assertEquals(2, dto.quantity());
+        assertEquals(createdAt, dto.createdAt());
+        verify(productMovementRepository, never()).save(any());
+    }
+
+    @Test
+    void listFinishedStockShouldUseCurrentStockAndOnlyReadyOrders() {
+        Product product = buildProduct(10L, true);
+        ProductVariant first = buildVariant(1L, true, product);
+        first.setSize("Grande");
+        first.setFlavor("Chocolate");
+        first.setFinishedStock(5);
+        ProductVariant second = buildVariant(2L, true, product);
+        second.setSize("Mediana");
+        second.setFlavor("Vainilla");
+        second.setFinishedStock(0);
+
+        Order readyOne = buildOrder(100L, OrderStatus.READY);
+        OrderItem firstItem = buildOrderItem(11L, first, "Torta", "Grande", "Chocolate", 2);
+        readyOne.addItem(firstItem);
+        Order readyTwo = buildOrder(101L, OrderStatus.READY);
+        OrderItem secondItem = buildOrderItem(12L, first, "Torta", "Grande", "Chocolate", 1);
+        readyTwo.addItem(secondItem);
+        Order shipped = buildOrder(102L, OrderStatus.SHIPPED);
+        OrderItem shippedItem = buildOrderItem(13L, first, "Torta", "Grande", "Chocolate", 3);
+        shipped.addItem(shippedItem);
+        Order readyThree = buildOrder(103L, OrderStatus.READY);
+        OrderItem thirdItem = buildOrderItem(14L, second, "Torta", "Mediana", "Vainilla", 4);
+        readyThree.addItem(thirdItem);
+
+        LocalDateTime now = LocalDateTime.of(2026, 12, 15, 12, 0);
+        when(productMovementRepository.findAllByOrderByCreatedAtDescIdDesc()).thenReturn(List.of(
+                buildProductMovement(21L, firstItem, MovementType.IN,
+                        ProductMovementReason.PRODUCTION_COMPLETED, 2, "Producción", now),
+                buildProductMovement(22L, secondItem, MovementType.IN,
+                        ProductMovementReason.PRODUCTION_COMPLETED, 1, "Producción", now),
+                buildProductMovement(23L, shippedItem, MovementType.IN,
+                        ProductMovementReason.PRODUCTION_COMPLETED, 3, "Producción", now),
+                buildProductMovement(24L, thirdItem, MovementType.IN,
+                        ProductMovementReason.PRODUCTION_COMPLETED, 4, "Producción", now)));
+        when(productVariantRepository.findAllByOrderByIdAsc()).thenReturn(List.of(first, second));
+
+        List<FinishedStockResponseDTO> result = inventoryService.listFinishedStock();
+
+        assertEquals(2, result.size());
+        FinishedStockResponseDTO firstResult = result.get(0);
+        assertEquals(1L, firstResult.variantId());
+        assertEquals(5, firstResult.finishedStock());
+        assertEquals(2, firstResult.orders().size());
+        assertEquals(100L, firstResult.orders().get(0).orderId());
+        assertEquals(2, firstResult.orders().get(0).quantity());
+        assertEquals(101L, firstResult.orders().get(1).orderId());
+        assertEquals(1, firstResult.orders().get(1).quantity());
+
+        FinishedStockResponseDTO secondResult = result.get(1);
+        assertEquals(2L, secondResult.variantId());
+        assertEquals(0, secondResult.finishedStock());
+        assertEquals(1, secondResult.orders().size());
+        assertEquals(103L, secondResult.orders().get(0).orderId());
+        assertEquals(4, secondResult.orders().get(0).quantity());
+        verify(productMovementRepository, never()).save(any());
+        verify(productVariantRepository, never()).save(any());
+    }
+
     private Order buildOrder(Long id) {
+        return buildOrder(id, OrderStatus.PENDING);
+    }
+
+    private Order buildOrder(Long id, OrderStatus status) {
         Order order = new Order();
         ReflectionTestUtils.setField(order, "id", id);
+        order.setStatus(status);
         return order;
+    }
+
+    private OrderItem buildOrderItem(Long id, ProductVariant variant, String productName,
+                                     String size, String flavor, int quantity) {
+        OrderItem item = new OrderItem();
+        ReflectionTestUtils.setField(item, "id", id);
+        item.setProductVariant(variant);
+        item.setProductName(productName);
+        item.setSize(size);
+        item.setFlavor(flavor);
+        item.setQuantity(quantity);
+        item.setUnitPrice(new BigDecimal("50000.00"));
+        return item;
+    }
+
+    private ProductMovement buildProductMovement(Long id, OrderItem item, MovementType type,
+                                                  ProductMovementReason reason, int quantity,
+                                                  String description, LocalDateTime createdAt) {
+        ProductMovement movement = new ProductMovement(item, type, reason, quantity, description, createdAt);
+        ReflectionTestUtils.setField(movement, "id", id);
+        return movement;
+    }
+
+    private IngredientMovement buildIngredientMovement(Long id, Ingredient ingredient, Order order,
+                                                        MovementType type,
+                                                        IngredientMovementReason reason,
+                                                        double quantity, String description,
+                                                        LocalDateTime createdAt) {
+        IngredientMovement movement = new IngredientMovement(ingredient, order, type, reason,
+                quantity, description, createdAt);
+        ReflectionTestUtils.setField(movement, "id", id);
+        return movement;
     }
 
     private IngredientMovementRequestDTO request(Long ingredientId, MovementType type,
