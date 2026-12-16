@@ -15,89 +15,190 @@
         <aside id="admin-sidebar"></aside>
 
         <main class="admin-main">
-            <h1>Inventario de ingredientes</h1>
+            <h1>Inventario</h1>
             <p id="access-message" class="message message--error" role="alert" hidden></p>
 
-            <div id="inventory-content" class="admin-grid" hidden>
-                <section class="card" aria-labelledby="movement-title">
-                    <h2 id="movement-title">Registrar movimiento manual</h2>
-                    <p>
-                        Las entradas y salidas actualizan el stock y quedan registradas en el historial.
-                        Los movimientos no se pueden editar ni eliminar.
-                    </p>
-                    <p id="form-message" class="message" role="alert" aria-live="polite" hidden></p>
+            <div id="inventory-content" hidden>
+                <div class="inventory-tabs" role="tablist" aria-label="Secciones de inventario">
+                    <button id="tab-ingredients" class="inventory-tab" type="button" role="tab"
+                            aria-selected="true" aria-controls="panel-ingredients">Ingredientes</button>
+                    <button id="tab-finished" class="inventory-tab" type="button" role="tab"
+                            aria-selected="false" aria-controls="panel-finished" tabindex="-1">
+                        Postres terminados
+                    </button>
+                    <button id="tab-history" class="inventory-tab" type="button" role="tab"
+                            aria-selected="false" aria-controls="panel-history" tabindex="-1">Historial</button>
+                    <button id="tab-manual" class="inventory-tab" type="button" role="tab"
+                            aria-selected="false" aria-controls="panel-manual" tabindex="-1">
+                        Movimiento manual
+                    </button>
+                </div>
 
-                    <form id="movement-form" novalidate>
-                        <div class="form-field">
-                            <label for="movement-ingredient">Ingrediente *</label>
-                            <select id="movement-ingredient" name="ingredientId" required>
-                                <option value="">Selecciona un ingrediente</option>
-                            </select>
-                            <small id="ingredient-hint">Stock actual del ingrediente seleccionado.</small>
-                        </div>
+                <section id="panel-ingredients" class="inventory-panel" role="tabpanel"
+                         aria-labelledby="tab-ingredients">
+                    <section class="card" aria-labelledby="stock-title">
+                        <h2 id="stock-title">Existencias de ingredientes</h2>
+                        <p id="list-message" class="message" role="status" aria-live="polite" hidden></p>
 
-                        <div class="form-field">
-                            <label for="movement-type">Tipo de movimiento *</label>
-                            <select id="movement-type" name="type" required>
-                                <option value="IN">Entrada</option>
-                                <option value="OUT">Salida</option>
-                            </select>
+                        <div class="table-scroll">
+                            <table class="data-table">
+                                <thead>
+                                    <tr>
+                                        <th scope="col">Ingrediente</th>
+                                        <th scope="col">Unidad</th>
+                                        <th scope="col">Stock actual</th>
+                                        <th scope="col">Estado</th>
+                                        <th scope="col">Acciones</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="ingredients-body"></tbody>
+                            </table>
                         </div>
-
-                        <div class="form-field">
-                            <label for="movement-reason">Motivo *</label>
-                            <select id="movement-reason" name="reason" required></select>
-                        </div>
-
-                        <div class="form-field">
-                            <label for="movement-quantity">Cantidad *</label>
-                            <input
-                                id="movement-quantity"
-                                name="quantity"
-                                type="text"
-                                inputmode="decimal"
-                                autocomplete="off"
-                                required
-                            >
-                            <small id="quantity-hint">Selecciona un ingrediente para validar la cantidad.</small>
-                        </div>
-
-                        <div class="form-field">
-                            <label for="movement-description">Descripción *</label>
-                            <textarea
-                                id="movement-description"
-                                name="description"
-                                rows="3"
-                                maxlength="255"
-                                required
-                            ></textarea>
-                            <small>Obligatoria, máximo 255 caracteres.</small>
-                        </div>
-
-                        <div class="form-actions">
-                            <button id="submit-button" class="button" type="submit">Registrar movimiento</button>
-                        </div>
-                    </form>
+                    </section>
                 </section>
 
-                <section class="card" aria-labelledby="stock-title">
-                    <h2 id="stock-title">Existencias actuales</h2>
-                    <p id="list-message" class="message" role="status" aria-live="polite" hidden></p>
+                <section id="panel-finished" class="inventory-panel" role="tabpanel"
+                         aria-labelledby="tab-finished" hidden>
+                    <section class="card" aria-labelledby="finished-title">
+                        <h2 id="finished-title">Postres terminados por variante y pedido</h2>
+                        <p class="form-hint">
+                            Stock terminado disponible y pedidos en estado Listo que lo tienen asignado.
+                        </p>
+                        <p id="finished-message" class="message" role="status" aria-live="polite" hidden></p>
 
-                    <div class="table-scroll">
-                        <table class="data-table">
-                            <thead>
-                                <tr>
-                                    <th scope="col">Ingrediente</th>
-                                    <th scope="col">Unidad</th>
-                                    <th scope="col">Stock actual</th>
-                                    <th scope="col">Estado</th>
-                                    <th scope="col">Acciones</th>
-                                </tr>
-                            </thead>
-                            <tbody id="ingredients-body"></tbody>
-                        </table>
+                        <div class="table-scroll">
+                            <table class="data-table">
+                                <thead>
+                                    <tr>
+                                        <th scope="col">Producto</th>
+                                        <th scope="col">Tamaño</th>
+                                        <th scope="col">Sabor</th>
+                                        <th scope="col">Stock terminado</th>
+                                        <th scope="col">Pedidos listos y cantidades</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="finished-body"></tbody>
+                            </table>
+                        </div>
+                    </section>
+                </section>
+
+                <section id="panel-history" class="inventory-panel" role="tabpanel"
+                         aria-labelledby="tab-history" hidden>
+                    <div class="admin-grid">
+                        <section class="card" aria-labelledby="ingredient-history-title">
+                            <h2 id="ingredient-history-title">Movimientos de ingredientes</h2>
+                            <p id="ingredient-history-message" class="message" role="status"
+                               aria-live="polite" hidden></p>
+
+                            <div class="table-scroll">
+                                <table class="data-table">
+                                    <thead>
+                                        <tr>
+                                            <th scope="col">Fecha</th>
+                                            <th scope="col">Ingrediente</th>
+                                            <th scope="col">Tipo</th>
+                                            <th scope="col">Motivo</th>
+                                            <th scope="col">Cantidad</th>
+                                            <th scope="col">Unidad</th>
+                                            <th scope="col">Pedido</th>
+                                            <th scope="col">Descripción</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="ingredient-history-body"></tbody>
+                                </table>
+                            </div>
+                        </section>
+
+                        <section class="card" aria-labelledby="product-history-title">
+                            <h2 id="product-history-title">Movimientos de productos</h2>
+                            <p id="product-history-message" class="message" role="status"
+                               aria-live="polite" hidden></p>
+
+                            <div class="table-scroll">
+                                <table class="data-table">
+                                    <thead>
+                                        <tr>
+                                            <th scope="col">Fecha</th>
+                                            <th scope="col">Pedido</th>
+                                            <th scope="col">Producto</th>
+                                            <th scope="col">Tamaño</th>
+                                            <th scope="col">Sabor</th>
+                                            <th scope="col">Tipo</th>
+                                            <th scope="col">Motivo</th>
+                                            <th scope="col">Cantidad</th>
+                                            <th scope="col">Descripción</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="product-history-body"></tbody>
+                                </table>
+                            </div>
+                        </section>
                     </div>
+                </section>
+
+                <section id="panel-manual" class="inventory-panel" role="tabpanel"
+                         aria-labelledby="tab-manual" hidden>
+                    <section class="card" aria-labelledby="movement-title">
+                        <h2 id="movement-title">Registrar movimiento manual</h2>
+                        <p>
+                            Las entradas y salidas actualizan el stock y quedan registradas en el historial.
+                            Los movimientos no se pueden editar ni eliminar.
+                        </p>
+                        <p id="form-message" class="message" role="alert" aria-live="polite" hidden></p>
+
+                        <form id="movement-form" novalidate>
+                            <div class="form-field">
+                                <label for="movement-ingredient">Ingrediente *</label>
+                                <select id="movement-ingredient" name="ingredientId" required>
+                                    <option value="">Selecciona un ingrediente</option>
+                                </select>
+                                <small id="ingredient-hint">Stock actual del ingrediente seleccionado.</small>
+                            </div>
+
+                            <div class="form-field">
+                                <label for="movement-type">Tipo de movimiento *</label>
+                                <select id="movement-type" name="type" required>
+                                    <option value="IN">Entrada</option>
+                                    <option value="OUT">Salida</option>
+                                </select>
+                            </div>
+
+                            <div class="form-field">
+                                <label for="movement-reason">Motivo *</label>
+                                <select id="movement-reason" name="reason" required></select>
+                            </div>
+
+                            <div class="form-field">
+                                <label for="movement-quantity">Cantidad *</label>
+                                <input
+                                    id="movement-quantity"
+                                    name="quantity"
+                                    type="text"
+                                    inputmode="decimal"
+                                    autocomplete="off"
+                                    required
+                                >
+                                <small id="quantity-hint">Selecciona un ingrediente para validar la cantidad.</small>
+                            </div>
+
+                            <div class="form-field">
+                                <label for="movement-description">Descripción *</label>
+                                <textarea
+                                    id="movement-description"
+                                    name="description"
+                                    rows="3"
+                                    maxlength="255"
+                                    required
+                                ></textarea>
+                                <small>Obligatoria, máximo 255 caracteres.</small>
+                            </div>
+
+                            <div class="form-actions">
+                                <button id="submit-button" class="button" type="submit">Registrar movimiento</button>
+                            </div>
+                        </form>
+                    </section>
                 </section>
             </div>
         </main>

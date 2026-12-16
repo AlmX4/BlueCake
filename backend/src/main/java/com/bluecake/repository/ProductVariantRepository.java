@@ -27,6 +27,9 @@ public interface ProductVariantRepository extends JpaRepository<ProductVariant, 
     @EntityGraph(attributePaths = {"product", "recipeDetails.ingredient"})
     Optional<ProductVariant> findById(Long id);
 
+    @EntityGraph(attributePaths = {"product"})
+    List<ProductVariant> findAllByOrderByIdAsc();
+
     @Modifying(clearAutomatically = true)
     @Query("""
             update ProductVariant v
