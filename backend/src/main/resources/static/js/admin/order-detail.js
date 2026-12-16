@@ -24,6 +24,8 @@ let currentOrder;
 let updating = false;
 let needsReload = false;
 let updateCancellation;
+let paymentsRequestId = 0;
+let paymentsController = null;
 
 function resetPaymentsSection() {
     paymentsStatus.hidden = true;
@@ -67,12 +69,27 @@ function renderPayments(payments) {
 }
 
 async function loadPayments(id) {
+    paymentsController?.abort();
+    const controller = new AbortController();
+    paymentsController = controller;
+    const requestId = ++paymentsRequestId;
+
     resetPaymentsSection();
     paymentsStatus.textContent = "Cargando historial de pagos...";
     paymentsStatus.hidden = false;
     try {
-        renderPayments(await request(`/admin/orders/${id}/payments`, { authenticated: true }));
+        const payments = await request(`/admin/orders/${id}/payments`, {
+            authenticated: true,
+            signal: controller.signal
+        });
+        if (requestId !== paymentsRequestId || controller.signal.aborted) {
+            return;
+        }
+        renderPayments(payments);
     } catch (error) {
+        if (requestId !== paymentsRequestId || controller.signal.aborted || error?.name === "AbortError") {
+            return;
+        }
         const messages = {
             0: "No se pudo conectar para cargar el historial de pagos. Recarga la página para reintentar.",
             400: "El número del pedido no es válido.",
@@ -83,8 +100,11 @@ async function loadPayments(id) {
         showPaymentsError((error instanceof ApiError && messages[error.status])
             || "No se pudo cargar el historial de pagos. Recarga la página para reintentar.");
     } finally {
-        paymentsStatus.hidden = true;
-        paymentsStatus.textContent = "";
+        if (requestId === paymentsRequestId) {
+            paymentsController = null;
+            paymentsStatus.hidden = true;
+            paymentsStatus.textContent = "";
+        }
     }
 }
 

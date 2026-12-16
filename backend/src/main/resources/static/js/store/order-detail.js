@@ -16,6 +16,8 @@ const paymentsEmpty = byId("order-payments-empty");
 const paymentsTable = byId("order-payments-table");
 const paymentRows = byId("order-payment-rows");
 let updateCancellation;
+let paymentsRequestId = 0;
+let paymentsController = null;
 
 function clearError() {
     errorMessage.hidden = true;
@@ -73,12 +75,27 @@ function renderPayments(payments) {
 }
 
 async function loadPayments(id) {
+    paymentsController?.abort();
+    const controller = new AbortController();
+    paymentsController = controller;
+    const requestId = ++paymentsRequestId;
+
     resetPaymentsSection();
     paymentsStatus.textContent = "Cargando historial de pagos...";
     paymentsStatus.hidden = false;
     try {
-        renderPayments(await request(`/orders/${id}/payments`, { authenticated: true }));
+        const payments = await request(`/orders/${id}/payments`, {
+            authenticated: true,
+            signal: controller.signal
+        });
+        if (requestId !== paymentsRequestId || controller.signal.aborted) {
+            return;
+        }
+        renderPayments(payments);
     } catch (error) {
+        if (requestId !== paymentsRequestId || controller.signal.aborted || error?.name === "AbortError") {
+            return;
+        }
         const messages = {
             0: "No se pudo conectar para cargar el historial de pagos. Inténtalo de nuevo.",
             401: "Tu sesión expiró. Inicia sesión de nuevo.",
@@ -91,8 +108,11 @@ async function loadPayments(id) {
             : "No se pudo cargar el historial de pagos. Inténtalo más tarde.";
         showPaymentsError(text);
     } finally {
-        paymentsStatus.hidden = true;
-        paymentsStatus.textContent = "";
+        if (requestId === paymentsRequestId) {
+            paymentsController = null;
+            paymentsStatus.hidden = true;
+            paymentsStatus.textContent = "";
+        }
     }
 }
 
