@@ -64,6 +64,8 @@ const tabButtons = Array.from(document.querySelectorAll(".inventory-tab"));
 let ingredients = [];
 let requestedIngredientId = readRequestedIngredientId();
 let submitting = false;
+let activeTabId = "tab-ingredients";
+let finishedRequestSequence = 0;
 
 function readRequestedIngredientId() {
     const value = new URLSearchParams(window.location.search).get("ingredientId");
@@ -127,14 +129,22 @@ function activateTab(tabId, focus = false) {
         }
     }
 
+    activeTabId = tabId;
     if (focus) {
         selected.focus();
     }
 }
 
+function selectTab(tabId, focus = false) {
+    activateTab(tabId, focus);
+    if (tabId === "tab-finished") {
+        loadFinishedProducts();
+    }
+}
+
 function initializeTabs() {
     tabButtons.forEach((button, index) => {
-        button.addEventListener("click", () => activateTab(button.id));
+        button.addEventListener("click", () => selectTab(button.id));
         button.addEventListener("keydown", (event) => {
             let targetIndex = null;
             if (event.key === "ArrowRight") {
@@ -148,7 +158,7 @@ function initializeTabs() {
             }
             if (targetIndex !== null) {
                 event.preventDefault();
-                activateTab(tabButtons[targetIndex].id, true);
+                selectTab(tabButtons[targetIndex].id, true);
             }
         });
     });
@@ -274,9 +284,13 @@ async function loadIngredients() {
 }
 
 async function loadFinishedProducts() {
+    const requestSequence = ++finishedRequestSequence;
     showMessage(finishedMessage, "Cargando postres terminados...");
     try {
         const data = await request("/admin/inventory/finished-products", { authenticated: true });
+        if (requestSequence !== finishedRequestSequence) {
+            return;
+        }
         const items = Array.isArray(data) ? data : [];
         finishedBody.replaceChildren();
         if (!items.length) {
@@ -299,6 +313,9 @@ async function loadFinishedProducts() {
             finishedBody.append(row);
         }
     } catch (error) {
+        if (requestSequence !== finishedRequestSequence) {
+            return;
+        }
         finishedBody.replaceChildren();
         const text = error instanceof ApiError ? error.message : "No fue posible cargar los postres terminados.";
         showMessage(finishedMessage, text, "error");
@@ -498,6 +515,12 @@ function initialize() {
     ingredientSelect.addEventListener("change", updateIngredientHint);
     quantityInput.addEventListener("input", () => markInvalid(quantityInput, false));
     descriptionInput.addEventListener("input", () => markInvalid(descriptionInput, false));
+
+    document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible" && activeTabId === "tab-finished") {
+            loadFinishedProducts();
+        }
+    });
 
     if (requestedIngredientId) {
         activateTab("tab-manual");
