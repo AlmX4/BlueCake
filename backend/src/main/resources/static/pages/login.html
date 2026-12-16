@@ -12,47 +12,61 @@
     <header id="store-header"></header>
 
     <main class="store-main">
-        <section class="card auth-card" aria-labelledby="login-title">
-            <h1 id="login-title">Iniciar sesión</h1>
-            <p class="auth-subtitle">Ingresa con tu cuenta para continuar en BlueCake.</p>
-
-            <p id="session-banner" class="message" role="status" aria-live="polite" hidden></p>
-            <p id="login-message" class="message" role="alert" aria-live="polite" hidden></p>
-
-            <noscript><p class="message message--error">Activa JavaScript para iniciar sesión en BlueCake.</p></noscript>
-
-            <form id="login-form" method="post" novalidate>
-                <div class="form-field">
-                    <label for="email">Correo electrónico</label>
-                    <input
-                        id="email"
-                        name="email"
-                        type="email"
-                        required
-                        autocomplete="email"
-                    >
+        <div class="auth-shell">
+            <aside class="auth-showcase" aria-hidden="true">
+                <img class="auth-showcase__image" src="../assets/images/hero-bakery.jpg" alt="">
+                <div class="auth-showcase__overlay">
+                    <p class="auth-showcase__eyebrow">BlueCake · Pastelería artesanal en Cúcuta</p>
+                    <p class="auth-showcase__headline">Cada celebración merece un postre horneado al momento.</p>
+                    <ul class="auth-showcase__points">
+                        <li>Preparación artesanal bajo pedido</li>
+                        <li>Entregas en Cúcuta con mínimo 48h de anticipación</li>
+                    </ul>
                 </div>
+            </aside>
 
-                <div class="form-field">
-                    <label for="password">Contraseña</label>
-                    <input
-                        id="password"
-                        name="password"
-                        type="password"
-                        required
-                        autocomplete="current-password"
-                    >
-                </div>
+            <section class="card auth-card" aria-labelledby="login-title">
+                <h1 id="login-title">Iniciar sesión</h1>
+                <p class="auth-subtitle">Ingresa con tu cuenta para continuar en BlueCake.</p>
 
-                <div class="form-actions">
-                    <button id="login-submit" class="button" type="submit" disabled>Iniciar sesión</button>
-                </div>
-            </form>
+                <p id="session-banner" class="message" role="status" aria-live="polite" hidden></p>
+                <p id="login-message" class="message" role="alert" aria-live="polite" hidden></p>
 
-            <p class="auth-footer">
-                <a id="register-link" href="./register.html">¿No tienes cuenta? Regístrate</a>
-            </p>
-        </section>
+                <noscript><p class="message message--error">Activa JavaScript para iniciar sesión en BlueCake.</p></noscript>
+
+                <form id="login-form" method="post" novalidate>
+                    <div class="form-field">
+                        <label for="email">Correo electrónico</label>
+                        <input
+                            id="email"
+                            name="email"
+                            type="email"
+                            required
+                            autocomplete="email"
+                        >
+                    </div>
+
+                    <div class="form-field">
+                        <label for="password">Contraseña</label>
+                        <input
+                            id="password"
+                            name="password"
+                            type="password"
+                            required
+                            autocomplete="current-password"
+                        >
+                    </div>
+
+                    <div class="form-actions">
+                        <button id="login-submit" class="button" type="submit" disabled>Iniciar sesión</button>
+                    </div>
+                </form>
+
+                <p class="auth-footer">
+                    <a id="register-link" href="./register.html">¿No tienes cuenta? Regístrate</a>
+                </p>
+            </section>
+        </div>
     </main>
 
     <footer id="store-footer"></footer>
